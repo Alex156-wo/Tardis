@@ -1,5 +1,9 @@
 # TARDIS Talk
 
+> 本项目是由个人粉丝制作的免费、非商业性同人软件，与 BBC、BBC Studios 及《神秘博士》官方不存在任何关联或授权关系。原作相关知识产权归各自权利人所有。
+>
+> An unofficial, free, non-commercial fan project. Not affiliated with, endorsed by, or licensed by BBC or BBC Studios. Original franchise rights belong to their respective owners.
+
 A browser-based TARDIS-style voice call roleplay prototype.
 
 ## Current build
