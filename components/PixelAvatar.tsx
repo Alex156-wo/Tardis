@@ -186,7 +186,7 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ config, onChange, on
                                 placeholder="Enter TARDIS_ACCESS_TOKEN..."
                                 className="w-full bg-black/50 border border-yellow-700/50 rounded px-2 py-1 text-yellow-300 font-mono text-sm focus:border-yellow-400 outline-none"
                             />
-                            <p className="text-[8px] text-gray-500 mt-1">Use your personal deployment secret, NOT a Google API key. The provider key stays on your own server.</p>
+                            <p className="text-[8px] text-gray-500 mt-1">Use your personal deployment secret, NOT a provider API key. The provider key stays on your own server.</p>
                         </div>
                     </div>
                     
