@@ -19,6 +19,8 @@ import ParticleVisualizer from './components/ParticleVisualizer';
 import { PixelAvatar, AvatarEditor, AvatarConfig, DEFAULT_AVATAR } from './components/PixelAvatar';
 import { ContactEditor } from './components/ContactEditor';
 import { FishGame } from './components/FishGame';
+import { GiftPanel } from './components/GiftPanel';
+import { GIFT_KEY, createGiftState, readGiftState, scoreOf, addAffinity, sendGift, receiveGift, giftItem, giftContext, pickReturnGift } from './services/gifts.mjs';
 import { createBlob, decode, decodeAudioData } from './services/audioUtils';
 
 declare global {
@@ -70,6 +72,7 @@ const PERSONAL_ANCHOR_SLOTS = [
   { id: 'personal_anchor_2', label: 'ANCHOR 02', hint: 'Friend / classmate / coworker' },
   { id: 'personal_anchor_3', label: 'ANCHOR 03', hint: 'Neighbor / trusted ordinary person' },
 ];
+const GIFT_CONTACT_IDS = [...new Set([...POTENTIAL_CALLERS.map(c=>c.id), ...VIP_CALLERS.map(c=>c.id), ...PERSONAL_ANCHOR_SLOTS.map(c=>c.id)])];
 const PERSONAL_ANCHOR_SCENARIOS = [
   "You are an ordinary person close to the user. You just saw an impossible blue box appear near the user and you are calling in panic.",
   "You noticed the user receiving a call from an important official and you are trying to sound calm while asking what is going on.",
@@ -409,7 +412,37 @@ const App: React.FC = () => {
   const [appState, setAppState] = useState<AppState>(AppState.IDLE);
   const [caller, setCaller] = useState<CallerIdentity>(POTENTIAL_CALLERS[0]);
   const [isGlitching, setIsGlitching] = useState(false);
-  const [scores, setScores] = useState<{ [key: string]: number }>({});
+  const [giftState, setGiftState] = useState(() => {
+    try { return readGiftState(localStorage,GIFT_CONTACT_IDS); } catch { return createGiftState(); }
+  });
+  const giftStateRef = useRef(giftState);
+  const scores = giftState.scores;
+  const [giftPanelOpen,setGiftPanelOpen] = useState(false);
+  const [giftFeedback,setGiftFeedback] = useState('');
+  const [giftRecipient,setGiftRecipient] = useState('doctor');
+  // Persist stock, affinity and transfer log together, before reporting success.
+  const transactGift = useCallback((change:(state:any)=>any) => {
+    try {
+      const current=readGiftState(localStorage,GIFT_CONTACT_IDS);
+      const result=change(current);
+      if(!result.ok){setGiftFeedback(result.reason || '操作未完成');return null;}
+      localStorage.setItem(GIFT_KEY,JSON.stringify(result.state));
+      giftStateRef.current=result.state;
+      setGiftState(result.state);
+      return result;
+    } catch {
+      setGiftFeedback('无法保存礼物存档，操作未执行。请检查浏览器存储空间。');
+      return null;
+    }
+  },[]);
+  useEffect(()=>{
+    const sync=(e:StorageEvent)=>{
+      if(e.key!==GIFT_KEY)return;
+      try {const state=readGiftState(localStorage,GIFT_CONTACT_IDS);giftStateRef.current=state;setGiftState(state);}catch{setGiftFeedback('礼物存档无法读取。');}
+    };
+    window.addEventListener('storage',sync);
+    return()=>window.removeEventListener('storage',sync);
+  },[]);
   const [permissionError, setPermissionError] = useState<boolean>(false);
   const [apiKeyError, setApiKeyError] = useState<boolean>(false);
   
@@ -473,12 +506,7 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const newScores: { [key: string]: number } = {};
-    ['ex_partner', 'friend_sam', 'master_missy', 'river_song'].forEach(id => {
-       const s = parseInt(localStorage.getItem(`relationship_score_${id}`) || '1');
-       newScores[id] = s;
-    });
-    setScores(newScores);
+    // Gift ledger migrates legacy relationship scores during initial load.
     
     const savedAvatar = localStorage.getItem('user_avatar');
     if (savedAvatar) {
@@ -536,24 +564,29 @@ const App: React.FC = () => {
   }, [appState]);
 
   const saveMemory = useCallback((callerId: string) => {
-    if (currentHistoryRef.current.length === 0) return;
-    const recentHistory = currentHistoryRef.current.slice(-15);
-    const summary = recentHistory.map(h => `${h.role}: ${h.text}`).join('\n');
-    localStorage.setItem(`memory_${callerId}`, summary);
-    
-    if (currentHistoryRef.current.length > 2) {
-        const currentScore = parseInt(localStorage.getItem(`relationship_score_${callerId}`) || '0');
-        const nextScore = Math.min(currentScore + 1, MAX_RELATIONSHIP_SCORE);
-        localStorage.setItem(`relationship_score_${callerId}`, nextScore.toString());
-        setScores(prev => ({ ...prev, [callerId]: nextScore }));
+    const history=currentHistoryRef.current;
+    currentHistoryRef.current=[];
+    if (!history.length) return;
+    const summary=history.slice(-15).map(h=>h.role+': '+h.text).join('\n');
+    try {localStorage.setItem(`memory_${callerId}`,summary);}catch{}
+    if(history.length>2 && GIFT_CONTACT_IDS.includes(callerId)){
+      const exchanged=history.some(h=>h.role==='user'&&h.text.trim())&&history.some(h=>h.role==='model'&&h.text.trim());
+      const result=transactGift(state=>{
+        const next=addAffinity(state,callerId,1);
+        const reward=exchanged?pickReturnGift(next):null;
+        if(reward){const received=receiveGift(next,reward,callerId);if(received.ok)return received;}
+        return {ok:true,state:next};
+      });
+      if(result?.event?.direction==='received'){
+        const who=[...POTENTIAL_CALLERS,...VIP_CALLERS].find(c=>c.id===callerId)?.name||'当前联系人';
+        setGiftFeedback(who+' 送来了 '+giftItem(result.event.itemId)?.name+' · 库存 +1');
+      }
     }
-    currentHistoryRef.current = [];
-  }, []);
+  }, [transactGift]);
 
   const loadMemory = useCallback((callerId: string) => {
     const memory = localStorage.getItem(`memory_${callerId}`) || "No previous contact recorded.";
-    const score = parseInt(localStorage.getItem(`relationship_score_${callerId}`) || '1');
-    return { memory, score };
+    return { memory, score:scoreOf(giftStateRef.current,callerId) };
   }, []);
 
   const getAllKnownCallers = useCallback((): CallerIdentity[] => {
@@ -641,7 +674,7 @@ const App: React.FC = () => {
   }, [customContacts]);
 
   useEffect(() => {
-    if (appState === AppState.IDLE) {
+    if (appState === AppState.IDLE && !giftPanelOpen) {
       const randomTime = Math.random() * 60000 + 30000; 
       const timeout = setTimeout(() => {
         prepareRandomCaller();
@@ -649,7 +682,7 @@ const App: React.FC = () => {
       }, randomTime);
       return () => clearTimeout(timeout);
     }
-  }, [appState, prepareRandomCaller]);
+  }, [appState, prepareRandomCaller, giftPanelOpen]);
 
   const stopAudio = useCallback(() => {
     if (cleanupInProgressRef.current) return;
@@ -764,7 +797,7 @@ const App: React.FC = () => {
       
       const { memory, score } = loadMemory(activeCaller.id);
       const userName = avatarConfig.name || "Traveler";
-      const systemInstructionText = getSystemInstruction(activeCaller, memory, score, userName, isGameMode);
+      const systemInstructionText = getSystemInstruction(activeCaller, memory, score, userName, isGameMode) + giftContext(giftStateRef.current,activeCaller.id);
 
       if (voiceProvider !== 'gemini') {
         const rtc = createRtcVoice({
@@ -947,12 +980,7 @@ const App: React.FC = () => {
       if (eventText.includes("leveled up")) {
           const id = currentCallerIdRef.current;
           if (['ex_partner', 'friend_sam', 'master_missy', 'river_song'].includes(id)) {
-             const currentScore = scores[id] || 1;
-             if (currentScore < MAX_RELATIONSHIP_SCORE) {
-                 const newScore = currentScore + 1;
-                 setScores(prev => ({ ...prev, [id]: newScore }));
-                 localStorage.setItem(`relationship_score_${id}`, newScore.toString());
-             }
+             transactGift(state=>({ok:true,state:addAffinity(state,id,1)}));
           }
       }
   };
@@ -984,7 +1012,7 @@ const App: React.FC = () => {
   };
 
   const relationshipLabel = (id: string) => {
-    const score = scores[id] || parseInt(localStorage.getItem(`relationship_score_${id}`) || '1');
+    const score = scoreOf(giftState,id);
     if (score >= 8) return 'Trusted Signal';
     if (score >= 5) return 'Known Contact';
     if (score >= 2) return 'Familiar Voice';
@@ -1015,6 +1043,29 @@ const App: React.FC = () => {
     .map(slot => getCallerById(slot.id))
     .filter(Boolean) as CallerIdentity[];
   const allDirectoryContacts = [...coreContacts, ...personalContacts, ...unlockedContacts];
+  const giftContacts=[...new Map([...allDirectoryContacts,...(appState===AppState.CONNECTED?[caller]:[])].map(c=>[c.id,c])).values()];
+  const openGiftPanel=()=>{
+    setGiftRecipient(appState===AppState.CONNECTED?caller.id:'doctor');
+    setGiftPanelOpen(true);
+  };
+  const handleSendGift=(id:string,contactId:string)=>{
+    if(!giftContacts.some(c=>c.id===contactId))return;
+    const result=transactGift(state=>sendGift(state,id,contactId));
+    if(!result)return;
+    const item=giftItem(id)!;
+    const name=giftContacts.find(c=>c.id===contactId)?.name||contactId;
+    setGiftFeedback('已赠送 '+item.name+' 给 '+name+' · 库存 -1 · 好感度 +'+result.event.actual+(result.event.bonus===3?'（心仪礼物）':''));
+    // All providers receive the verified transfer history on the next call.
+    // Gemini/OpenAI can also receive a live reaction cue; no provider can mutate stock.
+    if(appState===AppState.CONNECTED&&currentCallerIdRef.current===contactId&&voiceProvider!=='qwen'){
+      try{sessionRef.current?.sendRealtimeInput({text:'[VERIFIED GAME EVENT] The user has given you '+item.en+(result.event.bonus===3?', your favorite gift. React warmly and distinctively in character.':'. Acknowledge it in character.')});}catch{}
+    }
+  };
+  const handleTestReceive=(id:string,contactId:string)=>{
+    if(!import.meta.env.DEV||!giftContacts.some(c=>c.id===contactId))return;
+    const result=transactGift(state=>receiveGift(state,id,contactId));
+    if(result)setGiftFeedback('本地测试：收到 '+giftItem(id)?.name+' · 库存 +1');
+  };
   const filteredDirectoryContacts = allDirectoryContacts.filter(contact =>
     contact.name.toLowerCase().includes(contactSearch.toLowerCase()) ||
     relationshipLabel(contact.id).toLowerCase().includes(contactSearch.toLowerCase())
@@ -1059,6 +1110,8 @@ const App: React.FC = () => {
       </div>}
       <aside className="fan-project-notice" style={{position:'relative',zIndex:40,flexShrink:0,width:'100%',textAlign:'center',padding:'6px 12px',fontSize:'11px',lineHeight:1.4,color:'#cbd5e1',background:'#101827'}}>本项目是由个人粉丝制作的免费、非商业性同人软件，与 BBC、BBC Studios 及《神秘博士》官方不存在任何关联或授权关系。原作相关知识产权归各自权利人所有。</aside>
       
+      {giftPanelOpen&&<GiftPanel state={giftState} contacts={giftContacts} initialRecipient={giftRecipient} lockedRecipient={appState===AppState.CONNECTED?caller.id:undefined} feedback={giftFeedback} onSend={handleSendGift} onReceiveTest={import.meta.env.DEV?handleTestReceive:undefined} onClose={()=>setGiftPanelOpen(false)}/>}
+      {!giftPanelOpen&&giftFeedback&&<div role="status" style={{position:'fixed',bottom:90,left:12,right:12,zIndex:90,maxWidth:440,margin:'auto'}} className="rounded-xl bg-slate-950 border border-cyan-700 p-3 text-sm text-cyan-100 shadow-xl"><span>{giftFeedback}</span><div className="flex justify-end gap-3 mt-2"><button className="text-xs text-cyan-300" onClick={openGiftPanel}>查看库存</button><button className="text-xs text-slate-400" onClick={()=>setGiftFeedback('')}>关闭</button></div></div>}
       {showAvatarEditor && (
         <AvatarEditor 
             config={avatarConfig} 
@@ -1172,6 +1225,7 @@ const App: React.FC = () => {
             <button>🎤<span>Mute</span></button>
             <button onClick={() => setCaptionMode(captionMode === 'original' ? 'bilingual' : 'original')}>📝<span>Caption</span></button>
             <button onClick={() => fileInputRef.current?.click()}>📷<span>Image</span></button>
+            {appState===AppState.CONNECTED&&<button onClick={openGiftPanel}>🎁<span>Gift</span></button>}
             <button className="hangup" onClick={handleEndCall}>📞<span>End</span></button>
           </div>
         </div>
@@ -1275,6 +1329,7 @@ const App: React.FC = () => {
             <div>
               <h2>━━ Memory Core ━━</h2>
               <p className="mobile-panel-copy">Relationship memory is stored locally in this browser. It keeps the characters familiar without uploading your personal history to this site.</p>
+              <button className="mobile-settings-button" onClick={openGiftPanel}>🎁 礼物与库存 / Gift Locker</button>
               {allDirectoryContacts.slice(0, 8).map(contact => <p key={contact.id} className="mobile-event-row">{contact.name}<span>{relationshipLabel(contact.id)}</span></p>)}
             </div>
           )}
@@ -1283,6 +1338,7 @@ const App: React.FC = () => {
               <h2>━━ Settings ━━</h2>
               <button className="mobile-settings-button" onClick={() => setShowAvatarEditor(true)}>{userApiKey ? 'Access set / Edit Identity' : 'Set personal access secret'}</button>
               <button className="mobile-settings-button" onClick={() => fileInputRef.current?.click()}>Send Image to a Contact</button>
+              <button className="mobile-settings-button" onClick={openGiftPanel}>🎁 礼物与库存 / Gift Locker</button>
               <button className="mobile-settings-button" onClick={() => setShowGameSelector(true)}>Start Mini Game</button>
             </div>
           )}
@@ -1363,7 +1419,8 @@ const App: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <button onClick={openGiftPanel} className="rounded-xl border border-amber-400/50 bg-amber-950/25 p-3 text-amber-200 hover:bg-amber-900/40 transition"><div className="text-2xl mb-1">🎁</div><p className="text-[10px] font-bold tracking-widest">GIFT LOCKER</p></button>
                     <button onClick={() => setShowGameSelector(true)} className="rounded-xl border border-green-400/50 bg-green-950/25 p-3 text-green-200 hover:bg-green-900/40 hover:-translate-y-0.5 transition">
                       <div className="flex justify-center mb-1"><GamepadIcon /></div>
                       <p className="text-[10px] font-bold tracking-widest">MINI GAME</p>
@@ -1400,6 +1457,7 @@ const App: React.FC = () => {
                   <div className="flex justify-center gap-4 mt-5">
                     <button onClick={handleEndCall} className="px-6 py-3 rounded-xl bg-red-900/80 border border-red-400 text-red-100 hover:bg-red-800 font-['Audiowide'] tracking-widest">SEVER LINK</button>
                     <button onClick={() => fileInputRef.current?.click()} className="px-4 py-3 rounded-xl border border-cyan-400/60 text-cyan-100 hover:bg-cyan-900/40 font-['Audiowide'] tracking-widest text-xs">SEND IMAGE</button>
+                    {appState===AppState.CONNECTED&&<button onClick={openGiftPanel} className="px-4 py-3 rounded-xl border border-amber-500/60 text-amber-200 text-xs">🎁 GIFT</button>}
                   </div>
                 </div>
               )}
