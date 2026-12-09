@@ -506,7 +506,7 @@ const App: React.FC = () => {
 
   const saveAvatar = (config: AvatarConfig) => {
       setAvatarConfig(config);
-      try { localStorage.setItem('user_avatar', JSON.stringify(config)); } catch { setConnectionError('Avatar saved for this session only: browser storage is full or unavailable. / 浏览器存储空间不足，本次设置未能永久保存。'); }
+      localStorage.setItem('user_avatar', JSON.stringify(config));
   };
 
   const handleSaveContact = (id: string, name: string, persona: string) => {
