@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { GoogleGenAI, LiveServerMessage } from '@google/genai';
+import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
+import { requestLiveToken } from './services/liveAuth';
 import { AppState, CallerIdentity, HistoryItem } from './types';
 import { 
   getSystemInstruction, 
@@ -419,7 +420,10 @@ const App: React.FC = () => {
 
   const [avatarConfig, setAvatarConfig] = useState<AvatarConfig>(DEFAULT_AVATAR);
   const [showAvatarEditor, setShowAvatarEditor] = useState(false);
-  const [userApiKey, setUserApiKey] = useState<string>('');
+  const [userApiKey, setUserApiKey] = useState<string>(''); // Personal deployment secret only
+  const [connectionError, setConnectionError] = useState('');
+  const callEpochRef = useRef(0);
+  const callTimeoutRef = useRef<number | null>(null);
 
   const [customContacts, setCustomContacts] = useState<{ [key: string]: { name: string, persona: string } }>({});
   const [editingContactId, setEditingContactId] = useState<string | null>(null);
@@ -480,8 +484,7 @@ const App: React.FC = () => {
       try { setCustomContacts(JSON.parse(savedContacts)); } catch(e) {}
     }
 
-    const storedKey = localStorage.getItem('gemini_api_key');
-    if (storedKey) setUserApiKey(storedKey);
+    localStorage.removeItem('gemini_api_key'); // No provider key in browser storage.
 
     const savedIncomingCounts = localStorage.getItem('incoming_call_counts');
     if (savedIncomingCounts) {
@@ -491,7 +494,7 @@ const App: React.FC = () => {
 
   const handleApiKeyChange = (key: string) => {
     setUserApiKey(key);
-    localStorage.setItem('gemini_api_key', key);
+    // Keep personal access secret in memory only.
     setApiKeyError(false);
   };
 
@@ -645,6 +648,8 @@ const App: React.FC = () => {
   const stopAudio = useCallback(() => {
     if (cleanupInProgressRef.current) return;
     cleanupInProgressRef.current = true;
+    callEpochRef.current += 1;
+    if (callTimeoutRef.current !== null) { window.clearTimeout(callTimeoutRef.current); callTimeoutRef.current = null; }
 
     if (sessionRef.current) {
       try { sessionRef.current.close(); } catch (e) { console.debug(e); }
@@ -684,15 +689,17 @@ const App: React.FC = () => {
   }, [stopAudio]);
 
   const startConversation = async (specificCaller?: CallerIdentity, isGameMode: boolean = false) => {
-    const apiKey = userApiKey.trim();
+    const accessSecret = userApiKey.trim();
     
-    if (!apiKey) {
+    if (!accessSecret) {
       setApiKeyError(true);
       setShowAvatarEditor(true); // Open editor to let user input key
       // alert("TARDIS SYSTEM ERROR: No Power Source (API KEY). Please enter a valid Gemini API Key in the Identity Matrix.");
       return;
     }
 
+    const epoch = ++callEpochRef.current;
+    setConnectionError('');
     try {
       setAppState(AppState.CONNECTING);
       setPermissionError(false);
@@ -712,13 +719,14 @@ const App: React.FC = () => {
       setCaller(activeCaller);
       currentCallerIdRef.current = activeCaller.id; 
 
-      const ai = new GoogleGenAI({ apiKey });
+      // Request an ephemeral token after microphone setup.
       
       let stream: MediaStream;
       try {
           stream = await navigator.mediaDevices.getUserMedia({ 
             audio: { sampleRate: 16000, echoCancellation: true, noiseSuppression: true, autoGainControl: true } 
           });
+          if (epoch !== callEpochRef.current) { stream.getTracks().forEach(track => track.stop()); return; }
           streamRef.current = stream;
       } catch (err) {
           console.error("Microphone permission denied:", err);
@@ -729,10 +737,14 @@ const App: React.FC = () => {
 
       const inputCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
       const outputCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
-      await inputCtx.resume();
-      await outputCtx.resume();
       inputAudioContextRef.current = inputCtx;
       outputAudioContextRef.current = outputCtx;
+      await inputCtx.resume();
+      await outputCtx.resume();
+      if (epoch !== callEpochRef.current) return;
+      const { token, model } = await requestLiveToken(accessSecret);
+      if (epoch !== callEpochRef.current) return;
+      const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1beta' } });
 
       const analyser = inputCtx.createAnalyser();
       analyser.fftSize = 256;
@@ -750,39 +762,32 @@ const App: React.FC = () => {
       const systemInstructionText = getSystemInstruction(activeCaller, memory, score, userName, isGameMode);
 
       const sessionPromise = ai.live.connect({
-        model: 'gemini-2.5-flash-native-audio-preview-12-2025',
+        model,
         callbacks: {
           onopen: () => {
+            if (epoch !== callEpochRef.current) return;
             console.log("Connection Established");
+            callTimeoutRef.current = window.setTimeout(() => { if (epoch === callEpochRef.current) handleEndCall(); }, 8 * 60 * 1000);
             setAppState(AppState.CONNECTED);
             if (isGameMode) setIsGameActive(true);
 
             if (activeCaller.initialImage) {
-                 sessionPromise.then(session => session.sendRealtimeInput({ media: { mimeType: "image/jpeg", data: activeCaller.initialImage } }));
+                 sessionPromise.then(session => session.sendRealtimeInput({ video: { mimeType: "image/jpeg", data: activeCaller.initialImage! } }));
                  setPendingPhoto(null);
             }
 
             setTimeout(() => {
                sessionPromise.then(session => {
-                   // A. Send Silence to wake up VAD
-                   const silence = new Float32Array(16000);
-                   session.sendRealtimeInput({ media: createBlob(silence) });
-
-                   // B. Send Text Trigger to force model turn
-                   session.sendRealtimeInput({
-                       clientContent: {
-                           turns: [{ role: 'user', parts: [{ text: isGameMode ? "The user is starting the game NOW. Start commentating!" : "The user has picked up the phone. Speak immediately." }] }],
-                           turnComplete: true
-                       }
-                   });
+                   if (epoch !== callEpochRef.current) return;
+                    session.sendRealtimeInput({ text: isGameMode ? "The user is starting the game NOW. Start commentating!" : "The user has picked up the phone. Speak immediately." });
                });
             }, 200);
 
             scriptProcessor.onaudioprocess = (e) => {
-              if (cleanupInProgressRef.current) return;
+              if (cleanupInProgressRef.current || epoch !== callEpochRef.current) return;
               const inputData = e.inputBuffer.getChannelData(0);
               sessionPromise.then((session) => {
-                 session.sendRealtimeInput({ media: createBlob(inputData) });
+                 if (epoch === callEpochRef.current) session.sendRealtimeInput({ audio: createBlob(inputData) });
               }).catch(() => {});
             };
             
@@ -790,6 +795,7 @@ const App: React.FC = () => {
             scriptProcessor.connect(inputCtx.destination);
           },
           onmessage: async (message: LiveServerMessage) => {
+            if (epoch !== callEpochRef.current) return;
             if (message.toolCall) {
                 const calls = message.toolCall.functionCalls;
                 if (calls) {
@@ -804,16 +810,25 @@ const App: React.FC = () => {
                     });
                 }
             }
-            if (message.serverContent?.modelTurn?.parts?.[0]?.inlineData?.data) {
-               if (!outputCtx) return;
-               const base64Audio = message.serverContent.modelTurn.parts[0].inlineData.data;
-               nextStartTimeRef.current = Math.max(nextStartTimeRef.current, outputCtx.currentTime);
-               const audioBuffer = await decodeAudioData(decode(base64Audio), outputCtx, 24000, 1);
-               const node = outputCtx.createBufferSource();
-               node.buffer = audioBuffer;
-               node.connect(outputCtx.destination);
-               node.start(nextStartTimeRef.current);
-               nextStartTimeRef.current += audioBuffer.duration;
+            if (message.serverContent?.interrupted) {
+              sourcesRef.current.forEach(node => { try { node.stop(); } catch (_) {} });
+              sourcesRef.current.clear();
+              nextStartTimeRef.current = 0;
+            }
+            for (const part of message.serverContent?.modelTurn?.parts || []) {
+              if (!part.inlineData?.data || !part.inlineData.mimeType?.startsWith('audio/')) continue;
+              if (epoch !== callEpochRef.current || outputCtx.state === 'closed') return;
+              const rate = Number(part.inlineData.mimeType.match(/rate=(\d+)/)?.[1] || 24000);
+              const audioBuffer = await decodeAudioData(decode(part.inlineData.data), outputCtx, rate, 1);
+              if (epoch !== callEpochRef.current) return;
+              const node = outputCtx.createBufferSource();
+              node.buffer = audioBuffer;
+              node.connect(outputCtx.destination);
+              sourcesRef.current.add(node);
+              node.onended = () => { sourcesRef.current.delete(node); node.disconnect(); };
+              nextStartTimeRef.current = Math.max(nextStartTimeRef.current, outputCtx.currentTime);
+              node.start(nextStartTimeRef.current);
+              nextStartTimeRef.current += audioBuffer.duration;
             }
             if (message.serverContent?.outputTranscription?.text) {
               const item = { role: 'model' as const, text: message.serverContent.outputTranscription.text };
@@ -825,33 +840,38 @@ const App: React.FC = () => {
               currentHistoryRef.current.push(item);
               setLiveTranscript(prev => [...prev.slice(-8), item]);
             }
-            if (message.serverContent?.interrupted) nextStartTimeRef.current = 0;
+            
           },
           onclose: () => {
-             console.log("Connection Closed by Server");
+             if (epoch !== callEpochRef.current) return;
+             setConnectionError("Connection closed. Please call again. / 通话已断开，请重试。");
              handleEndCall();
-          },
-          onerror: (err) => {
-             console.error("Connection Error", err);
-          }
+           },
+           onerror: () => {
+             if (epoch !== callEpochRef.current) return;
+             setConnectionError("Live connection failed. Check model, billing and network. / 语音连接失败，请检查模型、额度和网络。");
+             handleEndCall();
+           }
         },
         config: {
           tools: [{ functionDeclarations: [SEND_PHOTO_TOOL] }],
-          responseModalities: ['AUDIO'], 
+          responseModalities: [Modality.AUDIO], 
           // Removing explicit transcription config to improve stability in some regions/browsers
-          // inputAudioTranscription: {}, 
-          // outputAudioTranscription: {}, 
+          inputAudioTranscription: {},
+          outputAudioTranscription: {}, 
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: activeCaller.voiceName || 'Puck' } } },
           // Unwrapped system instruction to plain string for better compatibility in Connect method
           systemInstruction: { parts: [{ text: systemInstructionText }] },
         }
       });
-      sessionRef.current = await sessionPromise;
+      const liveSession = await sessionPromise;
+      if (epoch !== callEpochRef.current) { liveSession.close(); return; }
+      sessionRef.current = liveSession;
     } catch (error) {
-      console.error("Failed to start conversation:", error);
-      setAppState(AppState.ERROR);
+      if (epoch !== callEpochRef.current) return;
+      setConnectionError(error instanceof Error ? error.message : 'Connection failed / 连接失败');
       stopAudio();
-      setTimeout(() => setAppState(AppState.IDLE), 3000);
+      setAppState(AppState.IDLE);
     }
   };
 
@@ -883,12 +903,7 @@ const App: React.FC = () => {
 
   const handleGameEvent = (eventText: string) => {
       if (sessionRef.current) {
-          sessionRef.current.sendRealtimeInput({
-              clientContent: {
-                  turns: [{ role: 'user', parts: [{ text: `[GAME EVENT]: ${eventText}` }] }],
-                  turnComplete: true
-              }
-          });
+          sessionRef.current.sendRealtimeInput({ text: `[GAME EVENT]: ${eventText}` });
       }
 
       if (eventText.includes("leveled up")) {
@@ -1040,10 +1055,16 @@ const App: React.FC = () => {
           </div>
       )}
 
+      {connectionError && (
+        <div role="alert" className="absolute top-20 z-50 bg-red-950 border border-red-500 text-white p-4 rounded max-w-sm text-center">
+          <p className="text-sm">{connectionError}</p>
+          <button onClick={() => setConnectionError('')} className="mt-3 px-4 py-1 bg-red-700 rounded text-xs">DISMISS</button>
+        </div>
+      )}
       {apiKeyError && (
           <div className="absolute top-32 z-50 bg-yellow-900/90 border border-yellow-500 text-white p-4 rounded shadow-lg max-w-sm text-center">
-              <p className="font-bold mb-2">API KEY REQUIRED</p>
-              <p className="text-sm">Please click the hologram avatar in the center to enter your Gemini API Key.</p>
+              <p className="font-bold mb-2">PERSONAL ACCESS SECRET REQUIRED</p>
+              <p className="text-sm">Enter your own deployment's TARDIS_ACCESS_TOKEN in Identity Matrix. Do not enter a Gemini API key.</p>
               <button onClick={() => setApiKeyError(false)} className="mt-4 px-4 py-1 bg-yellow-700 rounded text-xs">OK</button>
           </div>
       )}
@@ -1136,7 +1157,7 @@ const App: React.FC = () => {
                        <button 
                          className={`text-[8px] font-bold px-2 py-0.5 rounded border ${userApiKey ? 'bg-cyan-900/50 border-cyan-500 text-cyan-300' : 'bg-yellow-900/50 border-yellow-500 text-yellow-300 animate-pulse'}`}
                        >
-                         {userApiKey ? "KEY ACTIVE" : "INSERT KEY"}
+                         {userApiKey ? "ACCESS SET" : "SET ACCESS"}
                        </button>
                    </div>
                </div>
@@ -1216,7 +1237,7 @@ const App: React.FC = () => {
           {mobileTab === 'settings' && (
             <div>
               <h2>━━ Settings ━━</h2>
-              <button className="mobile-settings-button" onClick={() => setShowAvatarEditor(true)}>{userApiKey ? 'API Key Ready / Edit Identity' : 'Set Gemini API Key'}</button>
+              <button className="mobile-settings-button" onClick={() => setShowAvatarEditor(true)}>{userApiKey ? 'Access set / Edit Identity' : 'Set personal access secret'}</button>
               <button className="mobile-settings-button" onClick={() => fileInputRef.current?.click()}>Send Image to a Contact</button>
               <button className="mobile-settings-button" onClick={() => setShowGameSelector(true)}>Start Mini Game</button>
             </div>
@@ -1237,7 +1258,7 @@ const App: React.FC = () => {
                   onClick={() => setShowAvatarEditor(true)}
                   className={`px-3 py-2 rounded-lg border text-[10px] font-bold tracking-widest ${userApiKey ? 'border-cyan-500/60 text-cyan-200 bg-cyan-950/40' : 'border-yellow-500/70 text-yellow-200 bg-yellow-950/50 animate-pulse'}`}
                 >
-                  {userApiKey ? 'KEY READY' : 'SET API KEY'}
+                  {userApiKey ? 'ACCESS SET' : 'SET ACCESS'}
                 </button>
               </div>
 
