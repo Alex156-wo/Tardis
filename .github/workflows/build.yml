@@ -2,7 +2,7 @@ name: Build check
 
 on:
   push:
-    branches: [main, self-hosted-live]
+    branches: [main, self-hosted-live, 'feature/gift-inventory']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -31,6 +31,8 @@ jobs:
           else
             npm install --no-audit --no-fund
           fi
+      - name: Test gift inventory rules
+        run: npm run test:gifts
       - name: Build production bundle
         run: npm run build
       - name: Verify output
