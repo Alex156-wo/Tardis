@@ -7,5 +7,5 @@ export const VOICE_PROVIDERS: { id: VoiceProvider; label: string }[] = [
 export function providerVoice(provider: VoiceProvider, original: string): string {
   if (provider === 'gemini') return original || 'Puck';
   if (provider === 'openai') return ['Kore','Zephyr'].includes(original) ? 'marin' : 'cedar';
-  return ['Kore','Zephyr'].includes(original) ? 'Cherry' : 'Ethan';
+  return ['Kore','Zephyr'].includes(original) ? 'Mione' : 'Ryan';
 }
