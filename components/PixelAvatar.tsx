@@ -1,5 +1,6 @@
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { SPRITE_PALETTE, SPRITE_ROWS, SPRITE_ALPHABET } from './travelerSprite';
 
 export interface AvatarConfig {
   gender: 'male' | 'female';
@@ -20,12 +21,21 @@ interface PixelAvatarProps {
 export const DEFAULT_AVATAR: AvatarConfig = {
   gender: 'female',
   skinTone: '#ffdbac',
-  hairColor: '#e74c3c',
-  shirtColor: '#3498db',
-  pantsColor: '#2c3e50',
-  hairStyle: 0,
+  hairColor: '#5a3030',
+  shirtColor: '#3e3f5b',
+  pantsColor: '#4d3032',
+  hairStyle: 1,
   name: 'Traveler'
 };
+
+// The artwork uses an indexed palette rather than an external image URL.
+// Recolor only the selected material; outlines, scarf and buttons stay intact.
+const anchorColors = [[0,0,0],[90,48,48],[249,188,136],[62,63,91],[77,48,50]];
+const hexRgb = (hex: string, fallback: number[]) => {
+  const value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '';
+  return value ? [1,3,5].map(i=>parseInt(value.slice(i,i+2),16)) : fallback;
+};
+const clamp = (n: number) => Math.max(0,Math.min(255,Math.round(n)));
 
 export const PixelAvatar: React.FC<PixelAvatarProps> = ({ config, scale = 4, animate = false }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -35,101 +45,71 @@ export const PixelAvatar: React.FC<PixelAvatarProps> = ({ config, scale = 4, ani
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-
-    // Sprite Grid 20x32
-    const w = 20;
-    const h = 32;
-    const s = scale;
-    
-    canvas.width = w * s;
-    canvas.height = h * s;
+    canvas.width = 48;
+    canvas.height = 88;
     ctx.imageSmoothingEnabled = false;
-
-    // Helper to draw a pixel
-    const p = (x: number, y: number, color: string) => {
-      ctx.fillStyle = color;
-      ctx.fillRect(x * s, y * s, s, s);
+    const colors = [
+      anchorColors[0],hexRgb(config.hairColor,anchorColors[1]),
+      hexRgb(config.skinTone,anchorColors[2]),hexRgb(config.shirtColor,anchorColors[3]),
+      hexRgb(config.pantsColor,anchorColors[4])
+    ];
+    const palette = SPRITE_PALETTE.map(([group,r,g,b]) => {
+      const source = [r,g,b];
+      if (!group) return 'rgb('+source.join(',')+')';
+      const anchor = anchorColors[group], target = colors[group];
+      const light = (r*.2126+g*.7152+b*.0722)/(anchor[0]*.2126+anchor[1]*.7152+anchor[2]*.0722);
+      const mapped = source.map((v,i)=>clamp(target[i]*light + (v-anchor[i]*light)*.38));
+      return 'rgb('+mapped.join(',')+')';
+    });
+    const draw = (bob: number, blink: boolean) => {
+      ctx.clearRect(0,0,48,88);
+      const pixel = (x:number,y:number,index:number) => {
+        if(index<0||index>=palette.length)return;
+        ctx.fillStyle=palette[index];ctx.fillRect(x+4,y+bob+1,1,1);
+      };
+      // Optional longer side locks and bun behind the base sprite.
+      const hair = ((Number(config.hairStyle)||0)%4+4)%4;
+      if(hair===0||hair===2){
+        const length=hair===2?51:35;
+        for(let y=20;y<length;y++){
+          for(let x=4;x<=10;x++) if(x>=5+(y%5===0?1:0)) pixel(x,y,x===5||x===10?30:(x===7?24:28));
+          for(let x=29;x<=35;x++) if(x<=34-(y%5===0?1:0)) pixel(x,y,x===34||x===29?30:(x===31?24:28));
+        }
+      }
+      if(hair===3){
+        for(let y=0;y<10;y++) for(let x=13;x<26;x++)
+          if(((x-19.5)/6.5)**2+((y-4.5)/4.5)**2<=1)pixel(x,y,y<3?24:29);
+      }
+      for(let y=0;y<SPRITE_ROWS.length;y++){
+        const row=SPRITE_ROWS[y];
+        for(let x=0;x<row.length;x++){
+          const index=SPRITE_ALPHABET.indexOf(row[x]);
+          if(index<0)continue;
+          // Make the short cut a little tidier, without removing the face.
+          if(hair===1 && y<17 && (x<5||x>35)) continue;
+          pixel(x,y,index);
+        }
+      }
+      if(blink){
+        // Brief, restrained blink over each eye.
+        for(const [x,y,w] of [[13,25,5],[24,23,5]]){
+          for(let i=0;i<w;i++)pixel(x+i,y,34);
+        }
+      }
     };
-
-    // Helper to draw rect
-    const r = (x: number, y: number, rw: number, rh: number, color: string) => {
-      ctx.fillStyle = color;
-      ctx.fillRect(x * s, y * s, rw * s, rh * s);
+    draw(0,false);
+    if(!animate)return;
+    let raf=0,last=-1;
+    const tick=(now:number)=>{
+      const step=Math.floor(now/180)%24;
+      if(step!==last){last=step;draw(Math.floor(step/4)%2,step===21);}
+      raf=requestAnimationFrame(tick);
     };
+    raf=requestAnimationFrame(tick);
+    return()=>cancelAnimationFrame(raf);
+  },[config,animate]);
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Bounce animation
-    const bounce = animate ? (Math.sin(Date.now() / 200) > 0 ? 1 : 0) : 0;
-
-    // --- BODY ---
-    // Legs/Pants
-    r(7, 22, 2, 8, config.pantsColor); // Left leg
-    r(11, 22, 2, 8, config.pantsColor); // Right leg
-    r(7, 20, 6, 2, config.pantsColor); // Waist
-
-    // Torso/Shirt
-    r(6, 14 + bounce, 8, 7, config.shirtColor);
-    
-    // Arms
-    r(4, 14 + bounce, 2, 6, config.shirtColor); // Left Arm sleeve
-    r(4, 20 + bounce, 2, 2, config.skinTone);   // Left Hand
-    r(14, 14 + bounce, 2, 6, config.shirtColor); // Right Arm sleeve
-    r(14, 20 + bounce, 2, 2, config.skinTone);   // Right Hand
-
-    // Neck
-    r(8, 13 + bounce, 4, 1, config.skinTone);
-
-    // --- HEAD ---
-    const hy = 4 + bounce;
-    // Face shape
-    r(6, hy, 8, 8, config.skinTone); // Center face
-    r(5, hy + 1, 1, 6, config.skinTone); // Side L
-    r(14, hy + 1, 1, 6, config.skinTone); // Side R
-    r(7, hy + 8, 6, 1, config.skinTone); // Chin
-
-    // Eyes (Stardew style: widespread)
-    p(7, hy + 4, '#3e2723');
-    p(12, hy + 4, '#3e2723');
-    
-    // Blush
-    p(6, hy + 5, '#ffadad55');
-    p(13, hy + 5, '#ffadad55');
-
-    // --- HAIR ---
-    ctx.fillStyle = config.hairColor;
-    const hair = config.hairStyle;
-
-    if (hair === 0) {
-      // Bob / Standard
-      r(6, hy - 2, 8, 2, config.hairColor); // Top
-      r(5, hy - 1, 10, 2, config.hairColor); // Top Wide
-      r(4, hy + 1, 2, 6, config.hairColor); // Side L
-      r(14, hy + 1, 2, 6, config.hairColor); // Side R
-      r(6, hy - 1, 2, 2, config.hairColor); // Bangs
-    } else if (hair === 1) {
-      // Short / Spiky
-      r(6, hy - 3, 8, 3, config.hairColor); // Top
-      r(5, hy - 1, 1, 4, config.hairColor); // Side L
-      r(14, hy - 1, 1, 4, config.hairColor); // Side R
-      p(8, hy, config.skinTone); // Forehead exposed
-    } else if (hair === 2) {
-      // Long
-      r(6, hy - 2, 8, 2, config.hairColor); // Top
-      r(5, hy - 1, 10, 2, config.hairColor); // Top Wide
-      r(4, hy + 1, 2, 10, config.hairColor); // Side L long
-      r(14, hy + 1, 2, 10, config.hairColor); // Side R long
-    } else if (hair === 3) {
-        // Bun
-      r(6, hy - 2, 8, 2, config.hairColor); // Top
-      r(8, hy - 4, 4, 2, config.hairColor); // Bun
-      r(4, hy + 1, 2, 4, config.hairColor); // Side L
-      r(14, hy + 1, 2, 4, config.hairColor); // Side R
-    }
-
-  }, [config, scale, animate]);
-
-  return <canvas ref={canvasRef} className="pixel-art" style={{ imageRendering: 'pixelated' }} />;
+  return <canvas ref={canvasRef} className="pixel-art" aria-label={config.name || 'Traveler avatar'} style={{ imageRendering:'pixelated',width:Math.round(20*scale),height:Math.round(36.67*scale),maxWidth:'100%',objectFit:'contain' }} />;
 };
 
 interface AvatarEditorProps {
@@ -147,12 +127,12 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ config, onChange, on
     };
 
     const skinTones = ['#ffdbac', '#f1c27d', '#e0ac69', '#8d5524', '#c68642', '#3e2723'];
-    const hairColors = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#8e44ad', '#2c3e50', '#ecf0f1', '#e67e22'];
-    const clothesColors = ['#e74c3c', '#3498db', '#f1c40f', '#2ecc71', '#9b59b6', '#34495e', '#ffffff', '#000000'];
+    const hairColors = ['#5a3030', '#27222b', '#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#8e44ad', '#2c3e50', '#ecf0f1', '#e67e22'];
+    const clothesColors = ['#3e3f5b', '#4d3032', '#e74c3c', '#3498db', '#f1c40f', '#2ecc71', '#9b59b6', '#34495e', '#ffffff', '#000000'];
 
     return (
         <div className="absolute inset-0 z-50 bg-black/90 flex flex-col items-center justify-center animate-fade-in p-4">
-            <div className="relative w-full max-w-md bg-gray-900 border-2 border-cyan-500 rounded-xl p-6 shadow-[0_0_30px_rgba(34,211,238,0.3)]">
+            <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto bg-gray-900 border-2 border-cyan-500 rounded-xl p-6 shadow-[0_0_30px_rgba(34,211,238,0.3)]">
                 <h2 className="text-2xl font-['Audiowide'] text-cyan-400 mb-6 text-center tracking-widest">IDENTITY MATRIX</h2>
                 
                 <div className="flex flex-col md:flex-row gap-8 items-center justify-center mb-6">
