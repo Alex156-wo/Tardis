@@ -1,26 +1,26 @@
-# TARDIS Talk — Personal Fan Edition (v0.5.0-preview)
+# TARDIS Talk — Personal Fan Edition (v0.6.0-preview)
 
 > 本项目是由个人粉丝制作的免费、非商业性同人软件，与 BBC、BBC Studios 及《神秘博士》官方不存在任何关联或授权关系。原作相关知识产权归各自权利人所有。
 >
 > An unofficial, free, non-commercial fan project. Not affiliated with, endorsed by, or licensed by BBC or BBC Studios. Original franchise rights belong to their respective owners.
 
-**开发预览版：语音认证已重新设计，但尚未完成真实 API 通话验证。请勿视作稳定发布。**
+**开发预览版：三家语音引擎已编写适配代码，但尚未完成构建和真实 API 通话验证。请勿视作稳定发布。**
 
 这是为个人同人体验设计的模拟来电网页。保留随机冒险来电、博士与其他联系人、自定义普通人联系人、关系记忆、像素头像、通话视觉效果及钓鱼小游戏。不是官方游戏，也不提供真实电话号码或公共聊天服务。
 
 ## 使用方式：每个人自己的独立部署
 
 - 自行下载源码或 Fork 仓库，自行运行或部署。
-- 自己申请 Gemini API Key，自行承担 Google 模型费用；必须符合供应商的可用地区、年龄及服务条款。
+- 自己申请所选供应商的 API Key，自行承担模型费用；必须符合供应商的可用地区、年龄及服务条款。
 - 不需要向项目作者注册、付款、提交 Key 或上传聊天记录。
-- 浏览器直接连接 Google Live API；音频、转录及提供给模型的角色上下文会交由 Google 处理。关系和联系人记忆保存在本浏览器，不等于完全离线或不向模型发送内容。
+- 浏览器连接所选供应商的实时语音服务；音频、转录及提供给模型的角色上下文会交由该供应商处理。关系和联系人记忆保存在本浏览器，不等于完全离线或不向模型发送内容。
 - 原版浏览器长期 Key 已改为服务端环境变量 + 独立个人访问口令 + 单次短期 Live Token。旧 Key 不再从 localStorage 读取。
 
 ## A. 本地使用（Node.js 22+）
 
 1. GitHub → Code → Download ZIP，解压，进入项目根目录。
 2. 运行 `npm install`（预览分支已移除与新版 SDK 不匹配的旧锁文件，首次安装会生成新的 package-lock.json）。
-3. 复制 `.env.example` 为 `.env.local`。在 [Google AI Studio](https://aistudio.google.com/apikey) 获取自己的 Key，并填入 `GEMINI_API_KEY`。
+3. 复制 `.env.example` 为 `.env.local`。根据下方语音引擎配置表填写自己选用的供应商密钥（不必申请所有供应商）。
 4. 本地终端生成独立访问口令：
 
 ```sh
@@ -30,19 +30,26 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 将结果填入 `TARDIS_ACCESS_TOKEN`，不要与 Gemini Key 相同，不要分享。
 
 5. 运行 `npm run dev`，打开 http://localhost:3000 。本地开发服务器仅绑定 127.0.0.1。
-6. 点击身份头像或 Settings 中的 SET ACCESS，输入自己的 **TARDIS_ACCESS_TOKEN**（不是 Gemini Key），允许麦克风，拨打或接听模拟来电。口令只保留在当前页面内存，刷新需重新输入。
+6. 点击身份头像或 Settings 中的 SET ACCESS，输入自己的 **TARDIS_ACCESS_TOKEN**（不是 Gemini Key），在首页选择语音引擎，允许麦克风，拨打或接听模拟来电。口令只保留在当前页面内存，刷新需重新输入。
 
 ## B. 部署自己的私人网页（Vercel）
 
 1. Fork 本项目，Vercel → Add New → Project → Import 自己的仓库。请选择包含本预览代码的分支。
 2. 使用 Vite 框架，Node.js 22+，安装命令 npm install、构建命令 npm run build、输出 dist。
-3. 在项目 Settings → Environment Variables 添加以下变量（不要加 VITE_ 前缀）：
+3. 在项目 Settings → Environment Variables 添加个人访问口令及选用引擎的变量（不要加 VITE_ 前缀）：
 
 | 变量 | 用途 |
 | --- | --- |
 | GEMINI_API_KEY | 自己的正式 Gemini 密钥，只留服务端 |
 | TARDIS_ACCESS_TOKEN | 自己生成的随机个人口令，至少32字符 |
-| GEMINI_LIVE_MODEL | 可选，默认 gemini-4-live；以自己账户实际支持的 Live 模型为准 |
+| GEMINI_LIVE_MODEL | 可选，默认 gemini-4-live |
+| OPENAI_API_KEY | OpenAI API 密钥（不是 ChatGPT 会员） |
+| OPENAI_REALTIME_MODEL | 可选，默认 gpt-realtime-2.1 |
+| DASHSCOPE_API_KEY | 阿里云百炼 API 密钥（北京地域） |
+| DASHSCOPE_WORKSPACE_ID | 北京地域业务空间 ID |
+| QWEN_REALTIME_MODEL | 可选，默认 qwen3.8-omni-flash-realtime |
+
+只需设置一种引擎及共用的 TARDIS_ACCESS_TOKEN；设置多种即可在首页切换。
 
 4. **在使用正式密钥前**，开启 Deployment Protection，使用 Vercel Authentication / All Deployments（包括 Production），确认未授权访问者无法访问。若账号方案不支持该设置，优先本地使用；不要将私人实例当作公共服务开放。
 5. 部署或重新部署，通过自己的 HTTPS 地址访问，在头像中填写 TARDIS_ACCESS_TOKEN，接听测试来电。
@@ -50,9 +57,23 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 只部署 dist 到 GitHub Pages 等纯静态平台无法调用 `/api/live-token`；本版需要自有服务端函数，但不需要作者的服务器或账号系统。
 
+## 语音引擎（开发预览）
+
+| 引擎 | 官方申请/文档 | 通话方式 | 当前限制 |
+|---|---|---|---|
+| Gemini | [AI Studio](https://aistudio.google.com/apikey) | Live WebSocket + 单次令牌 | 原版图片、工具及小游戏逻辑保留，待复测 |
+| OpenAI | [API keys](https://platform.openai.com/api-keys) | Realtime WebRTC | 图片及 sendPhoto 暂未适配；游戏事件仅空闲时发送 |
+| 通义千问 | [阿里云百炼](https://help.aliyun.com/zh/model-studio/realtime) | Qwen Omni WebRTC | 仅北京地域接口；图片、sendPhoto、小游戏语音解说暂未适配 |
+
+三家均须实测连接、主动开口、双向音频、字幕、打断及挂断。普通文本模型、普通 TTS 或 ChatGPT Plus 订阅不能替代 Realtime API。仅在供应商授权地区与服务条款允许的条件下使用。音色采用官方预设，不克隆演员声音。豆包尚未接入。
+
 ## 技术说明
 
 `POST /api/live-token` 验证独立口令后，使用服务端 Key 向 Gemini 请求单次使用的短期令牌（1分钟内启动、10分钟有效期，限定 Live 模型与音频输出）。浏览器用令牌直连 Live API v1beta。客户端设置8分钟通话计时限制；不作为服务端计费硬上限。旧文字代理 `/api/chat` 已停用。不记录或返回上游错误中的密钥。跨站请求被拒绝，接口无开放 CORS。
+
+OpenAI 和千问使用 `/api/realtime-sdp`：个人服务端验证口令、与固定供应商地址交换 SDP，浏览器通过 WebRTC 直接传输音频，不经过作者服务器。OpenAI 和千问与 Gemini 共享原有角色、关系记忆与来电逻辑，模型音色独立映射。客户端八分钟计时不是硬性账单上限。
+
+官方文档：[OpenAI WebRTC](https://developers.openai.com/api/docs/guides/realtime-webrtc) · [阿里云 WebRTC](https://help.aliyun.com/zh/model-studio/omni-realtime-webrtc-access)。
 
 API Key、访问口令、.env.local 不得提交到 GitHub。第三方模型调用受供应商规则与费用约束。请勿上传未获同意的第三人声音、图片或其他个人信息。随机来电依赖网页打开及浏览器运行，关闭网页后不会主动推送通知。
 
