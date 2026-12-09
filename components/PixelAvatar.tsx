@@ -176,17 +176,17 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ config, onChange, on
                          {/* API KEY INPUT */}
                          <div className="w-full pt-4 border-t border-cyan-900/50 mt-2">
                             <div className="flex items-center justify-between mb-1">
-                                <label className="text-[10px] text-yellow-500 font-mono tracking-wider block">QUANTUM KEY (API KEY)</label>
-                                <span className="text-[8px] text-gray-500">🔒 STORED LOCALLY</span>
+                                <label className="text-[10px] text-yellow-500 font-mono tracking-wider block">QUANTUM KEY (PERSONAL ACCESS SECRET)</label>
+                                <span className="text-[8px] text-gray-500">🔒 SESSION ONLY</span>
                             </div>
                             <input 
-                                type="password" 
+                                type="password" autoComplete="off" spellCheck={false} 
                                 value={apiKey} 
                                 onChange={(e) => onApiKeyChange(e.target.value)}
-                                placeholder="Paste Google API Key..."
+                                placeholder="Enter TARDIS_ACCESS_TOKEN..."
                                 className="w-full bg-black/50 border border-yellow-700/50 rounded px-2 py-1 text-yellow-300 font-mono text-sm focus:border-yellow-400 outline-none"
                             />
-                            <p className="text-[8px] text-gray-500 mt-1">Allows use of your own Gemini quota.</p>
+                            <p className="text-[8px] text-gray-500 mt-1">Use your personal deployment secret, NOT a Google API key. The provider key stays on your own server.</p>
                         </div>
                     </div>
                     
