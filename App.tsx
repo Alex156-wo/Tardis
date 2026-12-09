@@ -998,6 +998,7 @@ const App: React.FC = () => {
       <div className="absolute inset-0 z-50 crt-overlay h-full w-full pointer-events-none"></div>
       <div className="absolute inset-0 z-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-900/40 via-black to-black"></div>
       <GhostTardis />
+      <aside className="fan-project-notice" style={{position:'relative',zIndex:40,flexShrink:0,width:'100%',textAlign:'center',padding:'6px 12px',fontSize:'11px',lineHeight:1.4,color:'#cbd5e1',background:'#101827'}}>本项目是由个人粉丝制作的免费、非商业性同人软件，与 BBC、BBC Studios 及《神秘博士》官方不存在任何关联或授权关系。原作相关知识产权归各自权利人所有。</aside>
       
       {showAvatarEditor && (
         <AvatarEditor 
