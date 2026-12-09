@@ -2,6 +2,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
 import { requestLiveToken } from './services/liveAuth';
+import { VOICE_PROVIDERS, providerVoice, type VoiceProvider } from './services/voiceProviders';
+import { createRtcVoice } from './services/rtcVoice';
 import { AppState, CallerIdentity, HistoryItem } from './types';
 import { 
   getSystemInstruction, 
@@ -422,6 +424,10 @@ const App: React.FC = () => {
   const [showAvatarEditor, setShowAvatarEditor] = useState(false);
   const [userApiKey, setUserApiKey] = useState<string>(''); // Personal deployment secret only
   const [connectionError, setConnectionError] = useState('');
+  const [voiceProvider, setVoiceProvider] = useState<VoiceProvider>(() => {
+    try { const saved = localStorage.getItem('tardis_voice_provider'); return VOICE_PROVIDERS.some(p => p.id === saved) ? saved as VoiceProvider : 'gemini'; } catch { return 'gemini'; }
+  });
+  const changeVoiceProvider = (provider: VoiceProvider) => { setVoiceProvider(provider); try { localStorage.setItem('tardis_voice_provider', provider); } catch {} setConnectionError(''); };
   const callEpochRef = useRef(0);
   const callTimeoutRef = useRef<number | null>(null);
 
@@ -689,6 +695,8 @@ const App: React.FC = () => {
   }, [stopAudio]);
 
   const startConversation = async (specificCaller?: CallerIdentity, isGameMode: boolean = false) => {
+    if (appState === AppState.CONNECTING || appState === AppState.CONNECTED) return;
+    if (specificCaller?.initialImage && voiceProvider !== 'gemini') { setConnectionError('Image calls currently require Gemini. / 图片通话暂仅支持 Gemini。'); setPendingPhoto(null); return; }
     const accessSecret = userApiKey.trim();
     
     if (!accessSecret) {
@@ -742,9 +750,7 @@ const App: React.FC = () => {
       await inputCtx.resume();
       await outputCtx.resume();
       if (epoch !== callEpochRef.current) return;
-      const { token, model } = await requestLiveToken(accessSecret);
-      if (epoch !== callEpochRef.current) return;
-      const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1beta' } });
+      // Provider-specific connection is established after building shared role context.
 
       const analyser = inputCtx.createAnalyser();
       analyser.fftSize = 256;
@@ -754,13 +760,43 @@ const App: React.FC = () => {
       sourceRef.current = source;
       source.connect(analyser);
 
-      const scriptProcessor = inputCtx.createScriptProcessor(4096, 1, 1);
-      scriptProcessorRef.current = scriptProcessor;
+      // Only Gemini uses manual PCM processing; WebRTC handles its own media tracks.
       
       const { memory, score } = loadMemory(activeCaller.id);
       const userName = avatarConfig.name || "Traveler";
       const systemInstructionText = getSystemInstruction(activeCaller, memory, score, userName, isGameMode);
 
+      if (voiceProvider !== 'gemini') {
+        const rtc = createRtcVoice({
+          provider: voiceProvider, secret: accessSecret, stream,
+          instructions: systemInstructionText, voice: providerVoice(voiceProvider, activeCaller.voiceName),
+          onReady: () => {
+            if (epoch !== callEpochRef.current) return;
+            setAppState(AppState.CONNECTED);
+            if (isGameMode) setIsGameActive(true);
+            callTimeoutRef.current = window.setTimeout(() => { if (epoch === callEpochRef.current) handleEndCall(); }, 8 * 60 * 1000);
+          },
+          onTranscript: (role, text) => {
+            if (epoch !== callEpochRef.current || !text.trim()) return;
+            const item = {role, text};
+            currentHistoryRef.current.push(item);
+            setLiveTranscript(prev => [...prev.slice(-8), item]);
+          },
+          onError: message => {
+            if (epoch !== callEpochRef.current) return;
+            setConnectionError(message);
+            handleEndCall();
+          }
+        });
+        sessionRef.current = rtc;
+        await rtc.start();
+        return;
+      }
+      const { token, model } = await requestLiveToken(accessSecret);
+      if (epoch !== callEpochRef.current) return;
+      const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1beta' } });
+      const scriptProcessor = inputCtx.createScriptProcessor(4096, 1, 1);
+      scriptProcessorRef.current = scriptProcessor;
       const sessionPromise = ai.live.connect({
         model,
         callbacks: {
@@ -859,7 +895,7 @@ const App: React.FC = () => {
           // Removing explicit transcription config to improve stability in some regions/browsers
           inputAudioTranscription: {},
           outputAudioTranscription: {}, 
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: activeCaller.voiceName || 'Puck' } } },
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: providerVoice('gemini', activeCaller.voiceName) } } },
           // Unwrapped system instruction to plain string for better compatibility in Connect method
           systemInstruction: { parts: [{ text: systemInstructionText }] },
         }
@@ -883,6 +919,7 @@ const App: React.FC = () => {
 
   const handleAnswerCall = () => { startConversation(); };
   const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (voiceProvider !== 'gemini') { event.target.value = ''; setConnectionError('Image calls currently require Gemini. / 图片通话暂仅支持 Gemini。'); return; }
      if (event.target.files && event.target.files[0]) {
          const reader = new FileReader();
          reader.onloadend = () => { setPendingPhoto((reader.result as string).split(',')[1]); setShowRecipientModal(true); };
@@ -897,6 +934,7 @@ const App: React.FC = () => {
   };
 
   const handleGamePartnerSelect = (callerId: string) => {
+      if (voiceProvider === 'qwen') { setShowGameSelector(false); setConnectionError('Qwen game commentary is not supported yet. / 千问暂不支持游戏语音解说。'); return; }
       setShowGameSelector(false);
       callContact(callerId, true); 
   };
@@ -1013,6 +1051,12 @@ const App: React.FC = () => {
       <div className="absolute inset-0 z-50 crt-overlay h-full w-full pointer-events-none"></div>
       <div className="absolute inset-0 z-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-900/40 via-black to-black"></div>
       <GhostTardis />
+      {appState === AppState.IDLE && <div style={{position:'relative',zIndex:40,flexShrink:0,padding:'4px 8px',background:'#101827',color:'#a5f3fc',fontSize:'12px'}}>
+        <label>VOICE ENGINE / 语音引擎 <select aria-label="Voice engine" value={voiceProvider} onChange={e => changeVoiceProvider(e.target.value as VoiceProvider)} style={{background:'#172554',color:'#fff',border:'1px solid #155e75',padding:'5px',borderRadius:'5px'}}>
+          {VOICE_PROVIDERS.map(p => <option value={p.id} key={p.id}>{p.label}</option>)}
+        </select></label>
+        {voiceProvider !== 'gemini' && <span style={{marginLeft:'8px'}}>Voice preview · 图片暂不支持</span>}
+      </div>}
       <aside className="fan-project-notice" style={{position:'relative',zIndex:40,flexShrink:0,width:'100%',textAlign:'center',padding:'6px 12px',fontSize:'11px',lineHeight:1.4,color:'#cbd5e1',background:'#101827'}}>本项目是由个人粉丝制作的免费、非商业性同人软件，与 BBC、BBC Studios 及《神秘博士》官方不存在任何关联或授权关系。原作相关知识产权归各自权利人所有。</aside>
       
       {showAvatarEditor && (
@@ -1064,7 +1108,7 @@ const App: React.FC = () => {
       {apiKeyError && (
           <div className="absolute top-32 z-50 bg-yellow-900/90 border border-yellow-500 text-white p-4 rounded shadow-lg max-w-sm text-center">
               <p className="font-bold mb-2">PERSONAL ACCESS SECRET REQUIRED</p>
-              <p className="text-sm">Enter your own deployment's TARDIS_ACCESS_TOKEN in Identity Matrix. Do not enter a Gemini API key.</p>
+              <p className="text-sm">Enter your own deployment's TARDIS_ACCESS_TOKEN in Identity Matrix. Do not enter a provider API key.</p>
               <button onClick={() => setApiKeyError(false)} className="mt-4 px-4 py-1 bg-yellow-700 rounded text-xs">OK</button>
           </div>
       )}
