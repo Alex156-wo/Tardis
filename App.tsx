@@ -151,6 +151,7 @@ const LongPressButton: React.FC<LongPressButtonProps> = ({ onClick, onLongPress,
 
 const GhostTardis = ({mobileVisible}: {mobileVisible:boolean}) => {
   const [mobile,setMobile]=useState(()=>window.matchMedia('(max-width: 767px)').matches);
+  const [region,setRegion]=useState({top:48,height:0});
   const [position,setPosition]=useState<{top:string;left:string;scale:number;mobileX:string;mobileY:string}|null>(null);
   useEffect(()=>{
     const mq=window.matchMedia('(max-width: 767px)');
@@ -158,17 +159,37 @@ const GhostTardis = ({mobileVisible}: {mobileVisible:boolean}) => {
     mq.addEventListener('change',update);return()=>mq.removeEventListener('change',update);
   },[]);
   useEffect(()=>{
+    if(!mobile)return;
+    let raf=0;
+    const measure=()=>{
+      const status=document.querySelector('.mobile-status-bar')?.getBoundingClientRect();
+      const heading=document.querySelector('.mobile-world-heading')?.getBoundingClientRect();
+      const rotor=document.querySelector('.tardis-rotor')?.getBoundingClientRect();
+      const dock=document.querySelector('.mobile-bottom-dock')?.getBoundingClientRect();
+      const top=Math.max(status?.bottom||42, (heading?.top||42)-16);
+      const bottom=Math.min((rotor?.bottom||0)+8,dock?.top||window.innerHeight,window.innerHeight);
+      const height=Math.max(0,bottom-top);
+      setRegion(old=>Math.abs(old.top-top)<1&&Math.abs(old.height-height)<1?old:{top,height});
+    };
+    const schedule=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(measure);};
+    const observer=new ResizeObserver(schedule);
+    for(const el of document.querySelectorAll('.mobile-status-bar,.mobile-world-heading,.tardis-rotor,.mobile-bottom-dock'))observer.observe(el);
+    window.addEventListener('resize',schedule);window.addEventListener('scroll',schedule,{passive:true});
+    window.visualViewport?.addEventListener('resize',schedule);schedule();
+    return()=>{cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('resize',schedule);window.removeEventListener('scroll',schedule);window.visualViewport?.removeEventListener('resize',schedule);};
+  },[mobile]);
+  useEffect(()=>{
     setPosition(null);
     if(mobile&&!mobileVisible)return;
     let hide:ReturnType<typeof setTimeout>|undefined;
     let next:ReturnType<typeof setTimeout>|undefined;
-    let side=Math.random()<.5?-1:1;
+    // Random across the entire visible title + rotor area, not just the sides.
     const trigger=()=>{
       if(document.hidden){next=setTimeout(trigger,5000);return;}
       if(mobile){
-        const x=side<0?16+Math.random()*6:78+Math.random()*6;
-        side=-side;
-        setPosition({top:'40%',left:'50%',scale:1,mobileX:x+'%',mobileY:(29+Math.random()*25)+'%'});
+        const x=8+Math.random()*84;
+        const y=5+Math.random()*90;
+        setPosition({top:'40%',left:'50%',scale:1,mobileX:x+'%',mobileY:y+'%'});
       }else{
         setPosition({left:(10+Math.random()*80)+'%',top:(20+Math.random()*40)+'%',scale:.6+Math.random()*.4,mobileX:'50%',mobileY:'40%'});
       }
@@ -211,7 +232,7 @@ const GhostTardis = ({mobileVisible}: {mobileVisible:boolean}) => {
       </svg>
   );
   if(mobile)return createPortal(
-    <div className="ghost-tardis-stage" aria-hidden="true">
+    <div className="ghost-tardis-stage" aria-hidden="true" style={{top:region.top,height:region.height,visibility:region.height<140?'hidden':'visible'}}>
       <div className="ghost-tardis-anchor" style={{'--ghost-x':position.mobileX,'--ghost-y':position.mobileY} as React.CSSProperties}>
         <div className="ghost-tardis-float">{art}</div>
       </div>
@@ -473,6 +494,8 @@ const App: React.FC = () => {
   const inputAudioContextRef = useRef<AudioContext | null>(null);
   const outputAudioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const outputAnalyserRef = useRef<AnalyserNode | null>(null);
+  const remoteSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const scriptProcessorRef = useRef<ScriptProcessorNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -704,7 +727,9 @@ const App: React.FC = () => {
     if (outputAudioContextRef.current) { try { outputAudioContextRef.current.close(); } catch(e) {} outputAudioContextRef.current = null; }
     if (streamRef.current) { streamRef.current.getTracks().forEach(track => track.stop()); streamRef.current = null; }
 
+    if(remoteSourceRef.current){try{remoteSourceRef.current.disconnect();}catch{}remoteSourceRef.current=null;}
     analyserRef.current = null;
+    outputAnalyserRef.current=null;
     nextStartTimeRef.current = 0;
     cleanupInProgressRef.current = false;
   }, [saveMemory]);
@@ -787,6 +812,9 @@ const App: React.FC = () => {
       const analyser = inputCtx.createAnalyser();
       analyser.fftSize = 256;
       analyserRef.current = analyser;
+      const outputAnalyser=outputCtx.createAnalyser();outputAnalyser.fftSize=256;outputAnalyserRef.current=outputAnalyser;
+      const micSilent=inputCtx.createGain();micSilent.gain.value=0;analyser.connect(micSilent);micSilent.connect(inputCtx.destination);
+      if(voiceProvider==='gemini'){outputAnalyser.connect(outputCtx.destination);}else{const silent=outputCtx.createGain();silent.gain.value=0;outputAnalyser.connect(silent);silent.connect(outputCtx.destination);}
 
       const source = inputCtx.createMediaStreamSource(stream);
       sourceRef.current = source;
@@ -802,6 +830,10 @@ const App: React.FC = () => {
         const rtc = createRtcVoice({
           provider: voiceProvider, secret: accessSecret, stream,
           instructions: systemInstructionText, voice: providerVoice(voiceProvider, activeCaller.voiceName),
+          onRemoteStream: (remoteStream) => {
+            if(epoch!==callEpochRef.current||outputCtx.state==='closed')return;
+            try{remoteSourceRef.current?.disconnect();const source=outputCtx.createMediaStreamSource(remoteStream);source.connect(outputAnalyser);remoteSourceRef.current=source;}catch(e){console.debug('Remote visualization unavailable',e);}
+          },
           onReady: () => {
             if (epoch !== callEpochRef.current) return;
             setAppState(AppState.CONNECTED);
@@ -891,7 +923,7 @@ const App: React.FC = () => {
               if (epoch !== callEpochRef.current) return;
               const node = outputCtx.createBufferSource();
               node.buffer = audioBuffer;
-              node.connect(outputCtx.destination);
+              node.connect(outputAnalyser);
               sourcesRef.current.add(node);
               node.onended = () => { sourcesRef.current.delete(node); node.disconnect(); };
               nextStartTimeRef.current = Math.max(nextStartTimeRef.current, outputCtx.currentTime);
@@ -1099,7 +1131,7 @@ const App: React.FC = () => {
   return (
     <div style={!IS_DOCTOR_WORLD?({'--world-accent':WORLD.theme?.accent||'#22d3ee','--world-secondary':WORLD.theme?.secondary||'#60a5fa'} as React.CSSProperties):undefined} className={`tardis-app-shell relative w-full h-screen bg-black overflow-hidden flex flex-col items-center justify-center text-white transition-all duration-100 ${isGlitching ? 'translate-x-1 grayscale' : ''}`}>
       <div className="absolute inset-0 z-50 crt-overlay h-full w-full pointer-events-none"></div>
-      <div className="absolute inset-0 z-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-900/40 via-black to-black"></div>
+      <div className="tardis-blue-background" aria-hidden="true"></div>
       {IS_DOCTOR_WORLD && <GhostTardis mobileVisible={appState===AppState.IDLE&&!giftPanelOpen&&!showAvatarEditor&&!editingContactId&&!showGameSelector&&!showRecipientModal&&!receivedPhotoData&&!permissionError&&!apiKeyError&&!connectionError} />}
       {appState === AppState.IDLE && <div className="desktop-engine-control" style={{position:'relative',zIndex:40,flexShrink:0,padding:'4px 8px',background:'#101827',color:'#a5f3fc',fontSize:'12px'}}>
         <label>VOICE ENGINE / 语音引擎 <select aria-label="Voice engine" value={voiceProvider} onChange={e => changeVoiceProvider(e.target.value as VoiceProvider)} style={{background:'#172554',color:'#fff',border:'1px solid #155e75',padding:'5px',borderRadius:'5px'}}>
@@ -1196,7 +1228,7 @@ const App: React.FC = () => {
       {(appState === AppState.CONNECTED || appState === AppState.CONNECTING) && (
         <div className="mobile-active-call-screen mobile-glass-screen">
           <p className="mobile-eyebrow">{appState === AppState.CONNECTING ? 'Materializing Audio Channel' : 'Voice Link Established'}</p>
-          <div className="mobile-call-avatar">{caller.name.slice(0, 1)}</div>
+          <div className="mobile-call-particle-field"><ParticleVisualizer analyser={analyserRef.current} outputAnalyser={outputAnalyserRef.current} isActive={appState===AppState.CONNECTED} isGlitching={isGlitching} surface="mobile-call"/><div className="mobile-call-avatar">{caller.name.slice(0, 1)}</div></div>
           <h2>{caller.name}</h2>
           <p className="mobile-identity-line">{callerStatus()}</p>
           <p className="mobile-call-timer">{appState===AppState.CONNECTED?String(Math.floor(callSeconds/60)).padStart(2,'0')+':'+String(callSeconds%60).padStart(2,'0'):'Connecting…'}</p>
@@ -1233,7 +1265,7 @@ const App: React.FC = () => {
            <div className={`absolute w-full h-full border-4 border-cyan-900/30 rounded-full animate-[spin_10s_linear_infinite] ${isGlitching ? 'border-red-900/50' : ''} group-hover/rotor:border-cyan-500/40 group-hover/rotor:shadow-[0_0_40px_rgba(34,211,238,0.2)] transition-all duration-500`}></div>
            <div className="absolute w-3/4 h-3/4 border-2 border-dashed border-cyan-500/20 rounded-full animate-[spin_15s_linear_infinite_reverse] group-hover/rotor:border-cyan-400/40 transition-all duration-500"></div>
            
-           <ParticleVisualizer analyser={analyserRef.current} isActive={appState === AppState.CONNECTED} isGlitching={isGlitching} />
+           <ParticleVisualizer analyser={analyserRef.current} outputAnalyser={outputAnalyserRef.current} isActive={appState === AppState.CONNECTED} isGlitching={isGlitching} />
            
            {appState === AppState.IDLE && (
                <div className="pilot-hologram absolute z-15 flex flex-col items-center animate-pulse cursor-pointer transition-transform hover:scale-110" onClick={() => setShowAvatarEditor(true)} title="Edit Hologram Identity">

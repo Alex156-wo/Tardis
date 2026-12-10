@@ -3,6 +3,7 @@ import type { VoiceProvider } from './voiceProviders';
 type Options = {
   provider: Exclude<VoiceProvider, 'gemini'>;
   secret: string; stream: MediaStream; instructions: string; voice: string;
+  onRemoteStream?: (stream:MediaStream)=>void;
   onReady: () => void; onTranscript: (role: 'user' | 'model', text: string) => void;
   onError: (message: string) => void;
 };
@@ -65,7 +66,7 @@ export function createRtcVoice(o: Options): RtcVoiceSession {
   }
   const initial = pc.createDataChannel('oai-events'); channel = initial; bind(initial);
   pc.ondatachannel = ({channel: incoming}) => bind(incoming);
-  pc.ontrack = e => { if (!closed && e.track.kind === 'audio') { audio.srcObject = e.streams[0] || new MediaStream([e.track]); if (!audio.isConnected) document.body.appendChild(audio); void audio.play().catch(() => {}); } };
+  pc.ontrack = e => { if (!closed && e.track.kind === 'audio') { const remote=e.streams[0] || new MediaStream([e.track]); audio.srcObject = remote; o.onRemoteStream?.(remote); if (!audio.isConnected) document.body.appendChild(audio); void audio.play().catch(() => {}); } };
   pc.onconnectionstatechange = () => {
     clearTimeout(disconnected);
     if (closed) return;

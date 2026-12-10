@@ -5,3 +5,5 @@ CI runs Chromium and WebKit emulation at 320, 375, 390 and 430 CSS pixels, verif
 Follow-up: particle and avatar canvases have separate styles; the idle mobile particles visibly drift; identity editor is portaled to the viewport with scrollable content and persistent close/confirm controls. CI additionally checks canvas bounds, motion and editor centering after scrolling.
 
 Mobile Ghost TARDIS: viewport portal, alternating randomized side placement, safe bounds, improved blue glow and fade/float animation. Hidden while using dialogs or active call; no pointer interception. Regression tests check visible bounds and scroll independence. Particle motion remains tested with a longer poll for WebKit.
+
+Desktop and mobile now share continuously drifting gold/blue particles with a smoothed envelope from microphone and remote audio. Mobile connected screen has a visible reactive particle field. Mobile ghost positions span the full visible heading + rotor area and disappear when scrolled out. TARDIS-blue radial background is shared.

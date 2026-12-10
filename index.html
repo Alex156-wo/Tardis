@@ -701,6 +701,21 @@
         @media(prefers-reduced-motion:reduce){.ghost-tardis-float{animation:ghost-mobile-reduced 12s linear both}.ghost-tardis-float .animate-pulse{animation:none}@keyframes ghost-mobile-reduced{0%,100%{opacity:0}15%,85%{opacity:.7}}}
       }
 
+
+      /* TARDIS blue radial backdrop, shared by desktop and mobile. */
+      .tardis-blue-background{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 50% 47%,#164b7b 0%,#10375f 23%,#0a2442 48%,#06152b 74%,#030b18 100%)}
+      .tardis-app-shell{background:#030b18!important}
+      .tardis-app-shell > .crt-overlay{opacity:.25}
+      .mobile-call-particle-field{position:relative;display:grid;place-items:center;width:100%;height:156px;flex-shrink:0;isolation:isolate}
+      .mobile-call-particle-field>.particle-canvas{position:absolute;width:min(100vw,460px);height:auto;max-width:none;aspect-ratio:5/4;left:50%;top:50%;transform:translate(-50%,-50%);z-index:0;opacity:.92}
+      .mobile-call-particle-field>.mobile-call-avatar{position:relative;z-index:1}
+      @media(max-width:767px){
+        .tardis-blue-background{background:radial-gradient(ellipse at 50% 42%,#184e80 0%,#103a67 25%,#0b2849 50%,#06172e 75%,#030c1c 100%)}
+        .mobile-glass-screen{background:radial-gradient(ellipse at 50% 34%,#184b79eb 0%,#0b2a4aee 42%,#07182eee 75%,#030b18f5)}
+        .ghost-tardis-stage{z-index:19;--ghost-width:clamp(54px,20vw,86px);--ghost-height:calc(var(--ghost-width)*1.8)}
+        .ghost-tardis-anchor{left:clamp(calc(var(--ghost-width)/2 + 8px),var(--ghost-x),calc(100% - var(--ghost-width)/2 - 8px));top:clamp(calc(var(--ghost-height)/2 + 10px),var(--ghost-y),calc(100% - var(--ghost-height)/2 - 10px))}
+      }
+
     </style>
   <!-- Vite bundles local npm dependencies; no AI Studio import map. -->
 </head>
