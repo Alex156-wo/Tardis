@@ -7,7 +7,7 @@ type Options = {
   onReady: () => void; onTranscript: (role: 'user' | 'model', text: string) => void;
   onError: (message: string) => void;
 };
-export type RtcVoiceSession = { close: () => void; start: () => Promise<void>; sendRealtimeInput: (input: {text?: string}) => void };
+export type RtcVoiceSession = { close: () => void; start: () => Promise<void>; sendRealtimeInput: (input: {text?: string; image?: string}) => boolean };
 export function createRtcVoice(o: Options): RtcVoiceSession {
   const pc = new RTCPeerConnection();
   const audio = document.createElement('audio');
@@ -96,8 +96,20 @@ export function createRtcVoice(o: Options): RtcVoiceSession {
     } catch(e) { if (!closed) fail(e instanceof Error ? e.message : 'Realtime connection failed.'); }
   };
   return { close, start, sendRealtimeInput: input => {
-    if (!ready || closed || !input.text || o.provider !== 'openai' || busy) return;
-    send({type:'conversation.item.create', item:{type:'message',role:'user',content:[{type:'input_text',text:input.text}]}});
-    send({type:'response.create'});
+    if (!ready || closed || o.provider !== 'openai' || busy || (!input.text && !input.image)) return false;
+    const content: object[]=[];
+    if(input.text)content.push({type:'input_text',text:input.text});
+    // Bound data-channel messages; do not send full-resolution uploads.
+    if(input.image){
+      if(input.image.length>45000 || !/^[A-Za-z0-9+/=]+$/.test(input.image))return false;
+      content.push({type:'input_image',image_url:'data:image/jpeg;base64,'+input.image});
+    }
+    try{
+      if(!send({type:'conversation.item.create', item:{type:'message',role:'user',content}}))return false;
+      // Reserve immediately to avoid multiple response.create requests before the server acknowledges.
+      busy=true;
+      if(!send({type:'response.create'})){busy=false;return false;}
+      return true;
+    }catch{busy=false;return false;}
   }};
 }
