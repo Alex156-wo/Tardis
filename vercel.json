@@ -8,12 +8,16 @@
       "feature/gift-inventory": false,
       "framework-kit": false,
       "feature/mobile-glass": false,
-      "feature/qwen-connection-diagnostics": false
+      "feature/qwen-connection-diagnostics": false,
+      "feature/qwen-websocket": false
     }
   },
   "functions": {
     "api/realtime-sdp.ts": {
       "maxDuration": 40
+    },
+    "api/qwen-ws.ts": {
+      "maxDuration": 300
     }
   }
 }
