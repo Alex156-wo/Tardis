@@ -3,3 +3,5 @@ Mobile-only glass panels, animated aurora, contact rail, 5-button navigation, gi
 CI runs Chromium and WebKit emulation at 320, 375, 390 and 430 CSS pixels, verifies navigation, gift transfer and settings, and saves screenshots. Emulation is not an actual iPhone or Android device; real calls, microphone behavior, safe-area values and background behavior still need device testing. No API keys required for this smoke test. Desktop styling is unchanged except the shared mute state, and no production branch is modified.
 
 Follow-up: particle and avatar canvases have separate styles; the idle mobile particles visibly drift; identity editor is portaled to the viewport with scrollable content and persistent close/confirm controls. CI additionally checks canvas bounds, motion and editor centering after scrolling.
+
+Mobile Ghost TARDIS: viewport portal, alternating randomized side placement, safe bounds, improved blue glow and fade/float animation. Hidden while using dialogs or active call; no pointer interception. Regression tests check visible bounds and scroll independence. Particle motion remains tested with a longer poll for WebKit.

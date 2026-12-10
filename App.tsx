@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
 import { requestLiveToken } from './services/liveAuth';
 import { VOICE_PROVIDERS, providerVoice, type VoiceProvider } from './services/voiceProviders';
@@ -148,70 +149,58 @@ const LongPressButton: React.FC<LongPressButtonProps> = ({ onClick, onLongPress,
   );
 };
 
-const GhostTardis = () => {
-  const [isMaterializing, setIsMaterializing] = useState(false);
-  const [position, setPosition] = useState({ top: '20%', left: '80%', scale: 1 });
-
-  useEffect(() => {
-    const triggerMaterialization = () => {
-      const randomLeft = 10 + Math.random() * 80;
-      const randomTop = 20 + Math.random() * 40;
-      const randomScale = 0.6 + Math.random() * 0.4;
-      
-      setPosition({ 
-        top: `${randomTop}%`, 
-        left: `${randomLeft}%`,
-        scale: randomScale 
-      });
-      setIsMaterializing(true);
-
-      setTimeout(() => {
-        setIsMaterializing(false);
-      }, 12000);
-    };
-
-    const interval = setInterval(() => {
-      if (Math.random() > 0.3) {
-        triggerMaterialization();
+const GhostTardis = ({mobileVisible}: {mobileVisible:boolean}) => {
+  const [mobile,setMobile]=useState(()=>window.matchMedia('(max-width: 767px)').matches);
+  const [position,setPosition]=useState<{top:string;left:string;scale:number;mobileX:string;mobileY:string}|null>(null);
+  useEffect(()=>{
+    const mq=window.matchMedia('(max-width: 767px)');
+    const update=()=>setMobile(mq.matches);
+    mq.addEventListener('change',update);return()=>mq.removeEventListener('change',update);
+  },[]);
+  useEffect(()=>{
+    setPosition(null);
+    if(mobile&&!mobileVisible)return;
+    let hide:ReturnType<typeof setTimeout>|undefined;
+    let next:ReturnType<typeof setTimeout>|undefined;
+    let side=Math.random()<.5?-1:1;
+    const trigger=()=>{
+      if(document.hidden){next=setTimeout(trigger,5000);return;}
+      if(mobile){
+        const x=side<0?16+Math.random()*6:78+Math.random()*6;
+        side=-side;
+        setPosition({top:'40%',left:'50%',scale:1,mobileX:x+'%',mobileY:(29+Math.random()*25)+'%'});
+      }else{
+        setPosition({left:(10+Math.random()*80)+'%',top:(20+Math.random()*40)+'%',scale:.6+Math.random()*.4,mobileX:'50%',mobileY:'40%'});
       }
-    }, 20000);
-
-    const initialTimeout = setTimeout(triggerMaterialization, 5000);
-
-    return () => {
-      clearInterval(interval);
-      clearTimeout(initialTimeout);
+      hide=setTimeout(()=>setPosition(null),12000);
+      next=setTimeout(trigger,mobile?18000+Math.random()*10000:20000+Math.random()*8000);
     };
-  }, []);
-
-  if (!isMaterializing) return null;
-
-  return (
-    <div 
-      className="absolute z-5 animate-materialize pointer-events-none opacity-0"
-      style={{ 
-        top: position.top, 
-        left: position.left, 
-        transform: `translate(-50%, -50%) scale(${position.scale})` 
-      }}
-    >
-      <svg width="200" height="350" viewBox="0 0 100 180" xmlns="http://www.w3.org/2000/svg">
+    next=setTimeout(trigger,mobile?3200:5000);
+    return()=>{if(hide!==undefined)clearTimeout(hide);if(next!==undefined)clearTimeout(next);};
+  },[mobile,mobileVisible]);
+  if(!position||(mobile&&!mobileVisible))return null;
+  const art=(
+    <svg className="ghost-tardis-art" width="200" height="350" viewBox="0 0 100 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="ghost-mobile-body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#72b9e7"/><stop offset=".35" stopColor="#286ba9"/><stop offset="1" stopColor="#12365f"/></linearGradient>
+          <linearGradient id="ghost-mobile-window" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#e4f8ff"/><stop offset="1" stopColor="#6ba8d2"/></linearGradient>
+        </defs>
         <rect x="45" y="0" width="10" height="12" fill="#e2f3f5" className="animate-pulse" />
         <rect x="43" y="12" width="14" height="2" fill="#002040" />
         <path d="M10 25 L50 14 L90 25" fill="#003b6f" stroke="#002040" strokeWidth="1" />
         <rect x="15" y="25" width="70" height="5" fill="#003b6f" stroke="#002040" strokeWidth="1" />
         <rect x="10" y="30" width="80" height="10" fill="#00152a" stroke="#000" strokeWidth="1" />
         <text x="50" y="38" fontSize="6" fontFamily="monospace" fill="#fff" textAnchor="middle">POLICE PUBLIC CALL BOX</text>
-        <rect x="12" y="40" width="76" height="130" fill="#003b6f" stroke="#002040" strokeWidth="1" />
+        <rect className="ghost-body" x="12" y="40" width="76" height="130" fill="#003b6f" stroke="#002040" strokeWidth="1" />
         <rect x="12" y="40" width="8" height="130" fill="#004b8f" />
         <rect x="80" y="40" width="8" height="130" fill="#004b8f" />
         <rect x="49" y="40" width="2" height="130" fill="#002040" />
         <rect x="25" y="48" width="18" height="20" fill="#00152a" />
         <rect x="57" y="48" width="18" height="20" fill="#00152a" />
-        <rect x="29" y="52" width="4" height="12" fill="#e2f3f5" opacity="0.7" />
-        <rect x="35" y="52" width="4" height="12" fill="#e2f3f5" opacity="0.7" />
-        <rect x="61" y="52" width="4" height="12" fill="#e2f3f5" opacity="0.7" />
-        <rect x="67" y="52" width="4" height="12" fill="#e2f3f5" opacity="0.7" />
+        <rect x="29" y="52" width="4" height="12" className="ghost-window" fill="#e2f3f5" opacity="0.7" />
+        <rect x="35" y="52" width="4" height="12" className="ghost-window" fill="#e2f3f5" opacity="0.7" />
+        <rect x="61" y="52" width="4" height="12" className="ghost-window" fill="#e2f3f5" opacity="0.7" />
+        <rect x="67" y="52" width="4" height="12" className="ghost-window" fill="#e2f3f5" opacity="0.7" />
         <rect x="25" y="75" width="18" height="20" fill="#002a55" stroke="#00152a" />
         <rect x="57" y="75" width="18" height="20" fill="#002a55" stroke="#00152a" />
         <rect x="25" y="100" width="18" height="20" fill="#002a55" stroke="#00152a" />
@@ -220,8 +209,15 @@ const GhostTardis = () => {
         <rect x="57" y="125" width="18" height="20" fill="#002a55" stroke="#00152a" />
         <rect x="8" y="170" width="84" height="10" fill="#002040" />
       </svg>
-    </div>
   );
+  if(mobile)return createPortal(
+    <div className="ghost-tardis-stage" aria-hidden="true">
+      <div className="ghost-tardis-anchor" style={{'--ghost-x':position.mobileX,'--ghost-y':position.mobileY} as React.CSSProperties}>
+        <div className="ghost-tardis-float">{art}</div>
+      </div>
+    </div>,document.body
+  );
+  return <div className="absolute z-5 animate-materialize pointer-events-none opacity-0" style={{top:position.top,left:position.left,transform:`translate(-50%, -50%) scale(${position.scale})`}}>{art}</div>;
 };
 
 const AffectionMeter = ({ score, color, max = 10 }: { score: number, color: string, max?: number }) => {
@@ -1104,7 +1100,7 @@ const App: React.FC = () => {
     <div style={!IS_DOCTOR_WORLD?({'--world-accent':WORLD.theme?.accent||'#22d3ee','--world-secondary':WORLD.theme?.secondary||'#60a5fa'} as React.CSSProperties):undefined} className={`tardis-app-shell relative w-full h-screen bg-black overflow-hidden flex flex-col items-center justify-center text-white transition-all duration-100 ${isGlitching ? 'translate-x-1 grayscale' : ''}`}>
       <div className="absolute inset-0 z-50 crt-overlay h-full w-full pointer-events-none"></div>
       <div className="absolute inset-0 z-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-900/40 via-black to-black"></div>
-      {IS_DOCTOR_WORLD && <GhostTardis />}
+      {IS_DOCTOR_WORLD && <GhostTardis mobileVisible={appState===AppState.IDLE&&!giftPanelOpen&&!showAvatarEditor&&!editingContactId&&!showGameSelector&&!showRecipientModal&&!receivedPhotoData&&!permissionError&&!apiKeyError&&!connectionError} />}
       {appState === AppState.IDLE && <div className="desktop-engine-control" style={{position:'relative',zIndex:40,flexShrink:0,padding:'4px 8px',background:'#101827',color:'#a5f3fc',fontSize:'12px'}}>
         <label>VOICE ENGINE / 语音引擎 <select aria-label="Voice engine" value={voiceProvider} onChange={e => changeVoiceProvider(e.target.value as VoiceProvider)} style={{background:'#172554',color:'#fff',border:'1px solid #155e75',padding:'5px',borderRadius:'5px'}}>
           {VOICE_PROVIDERS.map(p => <option value={p.id} key={p.id}>{p.label}</option>)}

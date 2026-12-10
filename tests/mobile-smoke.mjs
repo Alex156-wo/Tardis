@@ -28,8 +28,17 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    assert.ok(sb.width>=50&&sb.width<=100&&sb.x>=rb.x&&sb.x+sb.width<=rb.x+rb.width,'pixel sprite oversized or outside rotor');
    assert.ok(Math.abs((cb.x+cb.width/2)-(rb.x+rb.width/2))<3&&Math.abs((cb.y+cb.height/2)-(rb.y+rb.height/2))<3,'particle canvas not centered');
    const snapshot=()=>particles.evaluate(c=>c.toDataURL());
-   const first=await snapshot();await page.waitForTimeout(450);assert.notEqual(await snapshot(),first,'particle canvas not animating');
+   const first=await snapshot();await page.bringToFront();let changed=false;for(let n=0;n<24&&!changed;n++){await page.waitForTimeout(250);changed=(await snapshot())!==first;}assert.ok(changed,'particle canvas not animating');
    await page.screenshot({path:'test-results/mobile/'+name+'-'+width+'-home.png'});
+   const ghost=page.locator('.ghost-tardis-anchor');
+   await ghost.waitFor({state:'visible',timeout:15000});
+   await page.waitForFunction(()=>{const el=document.querySelector('.ghost-tardis-float');return el&&Number(getComputedStyle(el).opacity)>.6;},{},{timeout:10000});
+   const visibleGhost=async()=>{const gb=await ghost.boundingBox(),vp=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));assert.ok(gb&&gb.x>=0&&gb.x+gb.width<=vp.w+1&&gb.y>=38&&gb.y+gb.height<vp.h-75,'ghost outside visible viewport');return gb;};
+   const gb=await visibleGhost();
+   await page.screenshot({path:'test-results/mobile/'+name+'-'+width+'-ghost.png'});
+   await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+   const scrolled=await visibleGhost();assert.ok(Math.abs(scrolled.y-gb.y)<2,'ghost moved with page scroll');
+   await page.evaluate(()=>window.scrollTo(0,0));
    // Open the identity dialog after scrolling down, not just at the top of the page.
    await dock.getByRole('button',{name:'设置'}).click();
    await page.getByRole('button',{name:'Set personal access secret',exact:true}).scrollIntoViewIfNeeded();

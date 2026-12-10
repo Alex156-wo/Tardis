@@ -676,6 +676,31 @@
         .identity-modal-footer button{min-height:46px}
       }
 
+
+      /* Mobile ghost: a separate, viewport-anchored decorative layer. */
+      .ghost-tardis-stage{display:none}
+      @media(max-width:767px){
+        .ghost-tardis-stage{display:block;position:fixed;top:calc(42px + env(safe-area-inset-top));left:0;right:0;height:calc(100vh - 126px - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:calc(100dvh - 126px - env(safe-area-inset-top) - env(safe-area-inset-bottom));z-index:25;pointer-events:none;overflow:hidden;--ghost-width:clamp(58px,21vw,90px);--ghost-height:calc(var(--ghost-width)*1.8)}
+        .ghost-tardis-anchor{position:absolute;width:var(--ghost-width);height:var(--ghost-height);left:clamp(calc(var(--ghost-width)/2 + 10px),var(--ghost-x),calc(100% - var(--ghost-width)/2 - 10px));top:clamp(calc(var(--ghost-height)/2 + 12px),var(--ghost-y),calc(100% - var(--ghost-height)/2 - 12px));transform:translate(-50%,-50%);pointer-events:none}
+        .ghost-tardis-float{position:relative;width:100%;height:100%;animation:ghost-mobile-materialize 12s ease-in-out both;pointer-events:none;isolation:isolate}
+        .ghost-tardis-float:before{content:'';position:absolute;inset:10% -26% -9%;z-index:-1;background:radial-gradient(ellipse,#3baeff40 0%,#2377c01a 46%,transparent 72%);filter:blur(8px);pointer-events:none}
+        .ghost-tardis-float .ghost-tardis-art{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 5px #81cfff88) drop-shadow(0 0 14px #3185de66)}
+        .ghost-tardis-float .ghost-body{fill:url(#ghost-mobile-body)}
+        .ghost-tardis-float .ghost-window{fill:url(#ghost-mobile-window);opacity:.96}
+        @keyframes ghost-mobile-materialize{
+          0%{opacity:0;transform:translateY(8px) scale(.92);filter:blur(4px)}
+          10%{opacity:.28;transform:translateY(4px) scale(.97);filter:blur(1px)}
+          19%{opacity:.12}
+          33%{opacity:.86;transform:translateY(0) scale(1);filter:blur(0)}
+          56%{opacity:.78;transform:translateY(-7px) scale(1)}
+          73%{opacity:.86;transform:translateY(-3px) scale(1)}
+          87%{opacity:.30;transform:translateY(-9px) scale(.98);filter:blur(1px)}
+          100%{opacity:0;transform:translateY(-13px) scale(.94);filter:blur(4px)}
+        }
+        @media(max-height:400px){.ghost-tardis-stage{--ghost-width:52px;--ghost-height:94px}}
+        @media(prefers-reduced-motion:reduce){.ghost-tardis-float{animation:ghost-mobile-reduced 12s linear both}.ghost-tardis-float .animate-pulse{animation:none}@keyframes ghost-mobile-reduced{0%,100%{opacity:0}15%,85%{opacity:.7}}}
+      }
+
     </style>
   <!-- Vite bundles local npm dependencies; no AI Studio import map. -->
 </head>
