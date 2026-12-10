@@ -1132,6 +1132,7 @@ const App: React.FC = () => {
     <div style={!IS_DOCTOR_WORLD?({'--world-accent':WORLD.theme?.accent||'#22d3ee','--world-secondary':WORLD.theme?.secondary||'#60a5fa'} as React.CSSProperties):undefined} className={`tardis-app-shell relative w-full h-screen bg-black overflow-hidden flex flex-col items-center justify-center text-white transition-all duration-100 ${isGlitching ? 'translate-x-1 grayscale' : ''}`}>
       <div className="absolute inset-0 z-50 crt-overlay h-full w-full pointer-events-none"></div>
       <div className="tardis-blue-background" aria-hidden="true"></div>
+      <div className={appState!==AppState.IDLE?"cosmic-layer cosmic-layer-active":"cosmic-layer"} aria-hidden="true"><ParticleVisualizer analyser={analyserRef.current} outputAnalyser={outputAnalyserRef.current} isActive={appState===AppState.CONNECTED} isGlitching={isGlitching}/></div>
       {IS_DOCTOR_WORLD && <GhostTardis mobileVisible={appState===AppState.IDLE&&!giftPanelOpen&&!showAvatarEditor&&!editingContactId&&!showGameSelector&&!showRecipientModal&&!receivedPhotoData&&!permissionError&&!apiKeyError&&!connectionError} />}
       {appState === AppState.IDLE && <div className="desktop-engine-control" style={{position:'relative',zIndex:40,flexShrink:0,padding:'4px 8px',background:'#101827',color:'#a5f3fc',fontSize:'12px'}}>
         <label>VOICE ENGINE / 语音引擎 <select aria-label="Voice engine" value={voiceProvider} onChange={e => changeVoiceProvider(e.target.value as VoiceProvider)} style={{background:'#172554',color:'#fff',border:'1px solid #155e75',padding:'5px',borderRadius:'5px'}}>
@@ -1228,7 +1229,7 @@ const App: React.FC = () => {
       {(appState === AppState.CONNECTED || appState === AppState.CONNECTING) && (
         <div className="mobile-active-call-screen mobile-glass-screen">
           <p className="mobile-eyebrow">{appState === AppState.CONNECTING ? 'Materializing Audio Channel' : 'Voice Link Established'}</p>
-          <div className="mobile-call-particle-field"><ParticleVisualizer analyser={analyserRef.current} outputAnalyser={outputAnalyserRef.current} isActive={appState===AppState.CONNECTED} isGlitching={isGlitching} surface="mobile-call"/><div className="mobile-call-avatar">{caller.name.slice(0, 1)}</div></div>
+          <div className="mobile-call-particle-field"><div className="mobile-call-avatar">{caller.name.slice(0, 1)}</div></div>
           <h2>{caller.name}</h2>
           <p className="mobile-identity-line">{callerStatus()}</p>
           <p className="mobile-call-timer">{appState===AppState.CONNECTED?String(Math.floor(callSeconds/60)).padStart(2,'0')+':'+String(callSeconds%60).padStart(2,'0'):'Connecting…'}</p>
@@ -1265,7 +1266,7 @@ const App: React.FC = () => {
            <div className={`absolute w-full h-full border-4 border-cyan-900/30 rounded-full animate-[spin_10s_linear_infinite] ${isGlitching ? 'border-red-900/50' : ''} group-hover/rotor:border-cyan-500/40 group-hover/rotor:shadow-[0_0_40px_rgba(34,211,238,0.2)] transition-all duration-500`}></div>
            <div className="absolute w-3/4 h-3/4 border-2 border-dashed border-cyan-500/20 rounded-full animate-[spin_15s_linear_infinite_reverse] group-hover/rotor:border-cyan-400/40 transition-all duration-500"></div>
            
-           <ParticleVisualizer analyser={analyserRef.current} outputAnalyser={outputAnalyserRef.current} isActive={appState === AppState.CONNECTED} isGlitching={isGlitching} />
+           
            
            {appState === AppState.IDLE && (
                <div className="pilot-hologram absolute z-15 flex flex-col items-center animate-pulse cursor-pointer transition-transform hover:scale-110" onClick={() => setShowAvatarEditor(true)} title="Edit Hologram Identity">

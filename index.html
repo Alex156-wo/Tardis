@@ -716,6 +716,15 @@
         .ghost-tardis-anchor{left:clamp(calc(var(--ghost-width)/2 + 8px),var(--ghost-x),calc(100% - var(--ghost-width)/2 - 8px));top:clamp(calc(var(--ghost-height)/2 + 10px),var(--ghost-y),calc(100% - var(--ghost-height)/2 - 10px))}
       }
 
+
+      /* One full-viewport optical star field, independent of rotor and scroll. */
+      .cosmic-layer{position:fixed;inset:0;z-index:18;pointer-events:none}
+      .cosmic-starfield{display:block;position:fixed!important;inset:0!important;width:100%!important;height:100vh!important;height:100dvh!important;max-width:none!important;transform:none!important;pointer-events:none!important;opacity:1;mix-blend-mode:screen}
+      @media(max-width:767px){
+        .cosmic-layer-active{z-index:46}
+        .cosmic-layer-active .cosmic-starfield{opacity:.68}
+      }
+
     </style>
   <!-- Vite bundles local npm dependencies; no AI Studio import map. -->
 </head>

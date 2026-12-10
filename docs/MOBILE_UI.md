@@ -7,3 +7,5 @@ Follow-up: particle and avatar canvases have separate styles; the idle mobile pa
 Mobile Ghost TARDIS: viewport portal, alternating randomized side placement, safe bounds, improved blue glow and fade/float animation. Hidden while using dialogs or active call; no pointer interception. Regression tests check visible bounds and scroll independence. Particle motion remains tested with a longer poll for WebKit.
 
 Desktop and mobile now share continuously drifting gold/blue particles with a smoothed envelope from microphone and remote audio. Mobile connected screen has a visible reactive particle field. Mobile ghost positions span the full visible heading + rotor area and disappear when scrolled out. TARDIS-blue radial background is shared.
+
+Full-screen optical starfield: one adaptive DPR-capped canvas, soft gold and icy-blue glow sprites, depth-dependent drift and twinkle, passive pointer/touch interaction with spring recovery, existing dual audio envelope. Tests cover all four quadrants, pointer interaction, viewport dimensions and both simulated audio inputs.

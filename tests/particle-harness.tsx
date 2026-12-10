@@ -6,6 +6,6 @@ const fake=(get:()=>number)=>({frequencyBinCount:128,fftSize:256,getByteFrequenc
 const input=fake(()=>mic),output=fake(()=>remote);
 function Harness(){
  const [active,setActive]=useState(false);
- return <><button onClick={()=>setActive(true)}>Connect</button><button onClick={()=>{mic=1;remote=0}}>Microphone</button><button onClick={()=>{mic=0;remote=1}}>Remote</button><button onClick={()=>{mic=0;remote=0}}>Silence</button><ParticleVisualizer analyser={input} outputAnalyser={output} isActive={active} isGlitching={false} surface={window.innerWidth<768?'mobile-call':'rotor'}/></>;
+ return <><button onClick={()=>setActive(true)}>Connect</button><button onClick={()=>{mic=1;remote=0}}>Microphone</button><button onClick={()=>{mic=0;remote=1}}>Remote</button><button onClick={()=>{mic=0;remote=0}}>Silence</button><ParticleVisualizer analyser={input} outputAnalyser={output} isActive={active} isGlitching={false}/></>;
 }
 createRoot(document.getElementById('root')!).render(<Harness/>);

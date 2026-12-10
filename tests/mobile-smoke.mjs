@@ -21,12 +21,13 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    const rotor=page.locator('.tardis-rotor');
    const pilot=rotor.locator('.pilot-hologram');
    const sprite=pilot.locator('canvas.pixel-art');
-   const particles=rotor.locator('canvas.particle-canvas');
+   const particles=page.locator('canvas.cosmic-starfield');
    const rb=await rotor.boundingBox(),pb=await pilot.boundingBox(),sb=await sprite.boundingBox(),cb=await particles.boundingBox();
    assert.ok(rb&&pb&&sb&&cb,'missing canvas bounds');
    assert.ok(Math.abs((pb.x+pb.width/2)-(rb.x+rb.width/2))<3&&Math.abs((pb.y+pb.height/2)-(rb.y+rb.height/2))<3,'pilot not centered');
    assert.ok(sb.width>=50&&sb.width<=100&&sb.x>=rb.x&&sb.x+sb.width<=rb.x+rb.width,'pixel sprite oversized or outside rotor');
-   assert.ok(Math.abs((cb.x+cb.width/2)-(rb.x+rb.width/2))<3&&Math.abs((cb.y+cb.height/2)-(rb.y+rb.height/2))<3,'particle canvas not centered');
+   const vp=await page.evaluate(()=>({w:innerWidth,h:innerHeight}));assert.ok(Math.abs(cb.x)<2&&Math.abs(cb.y)<2&&Math.abs(cb.width-vp.w)<2&&Math.abs(cb.height-vp.h)<3,'starfield not full viewport');
+   assert.equal(await particles.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
    const snapshot=()=>particles.evaluate(c=>c.toDataURL());
    const first=await snapshot();await page.bringToFront();let changed=false;for(let n=0;n<24&&!changed;n++){await page.waitForTimeout(250);changed=(await snapshot())!==first;}assert.ok(changed,'particle canvas not animating');
    await page.screenshot({path:'test-results/mobile/'+name+'-'+width+'-home.png'});
