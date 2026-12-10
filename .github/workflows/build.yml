@@ -2,7 +2,7 @@ name: Build check
 
 on:
   push:
-    branches: [main, self-hosted-live, 'feature/gift-inventory', framework-kit, 'feature/mobile-glass']
+    branches: [main, self-hosted-live, 'feature/gift-inventory', framework-kit, 'feature/mobile-glass', 'feature/qwen-websocket']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -35,6 +35,8 @@ jobs:
         run: npm run test:gifts
       - name: Test world packs
         run: npm run test:worlds
+      - name: Test Qwen relay access control
+        run: node --experimental-strip-types --test tests/qwen-ws.test.mjs
       - name: Build production bundle
         run: npm run build
       - name: Verify output
