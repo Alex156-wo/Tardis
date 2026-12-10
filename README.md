@@ -6,7 +6,7 @@
 
 **开发预览版：三家语音引擎已编写适配代码；礼物版已通过构建，框架版仍需浏览器及真实语音通话验证。请勿视作稳定发布。**
 
-这是为个人同人体验设计的模拟来电网页。保留随机冒险来电、博士与其他联系人、自定义普通人联系人、关系记忆、像素头像、通话视觉效果及钓鱼小游戏。不是官方游戏，也不提供真实电话号码或公共聊天服务。
+这是为个人同人体验设计的模拟来电网页。保留随机冒险来电、博士与其他联系人、自定义普通人联系人、关系记忆、像素头像、通话视觉效果及大鱼吃小鱼、贪吃蛇小游戏。不是官方游戏，也不提供真实电话号码或公共聊天服务。
 
 ## 创造自己的世界 / Build your own world
 
@@ -23,6 +23,12 @@
 ## 礼物系统
 
 原有18种道具（12种普通，6种角色专属稀有）、库存、回赠与好感度。打开 Gift Locker；收发记录随浏览器保存，虚拟道具不会产生真实交易。不同世界的存档在框架版中独立命名；默认博士世界沿用旧存储键。
+
+## 通话与小游戏
+
+手机首页 Mini Games 或通话中的小游戏入口，可以选择大鱼吃小鱼或贪吃蛇。支持鼠标、触屏（鱼游戏滑动；贪吃蛇滑动或方向按钮）及贪吃蛇键盘控制。可单人免费游戏，或选择联系人建立语音通话；退出游戏不主动挂断通话。游戏事件由代码产生，Gemini 和 OpenAI 可接收事件作简短语音评论，OpenAI 忙碌时可能跳过事件。千问可保留通话同时游戏，但还不能自动接收游戏事件。游戏升级或贪吃蛇里程碑仅在真实通话中对指定角色增加好感度。
+
+已连接 Gemini 或 OpenAI 通话时可使用分享图片按钮，照片在浏览器内压缩成 JPEG，再发给当前语音供应商，不重新拨号。Gemini 仍支持从首页选择图片和联系人开启通话；OpenAI 只支持通话中发送。千问图片输入暂未适配，不会假装发送成功。模型实际接收、解说与通话连贯性仍需真实凭证验证。请仅分享有权处理的图片。
 
 ## 使用方式：每个人自己的独立部署
 
@@ -77,9 +83,9 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 | 引擎 | 官方申请/文档 | 通话方式 | 当前限制 |
 |---|---|---|---|
-| Gemini | [AI Studio](https://aistudio.google.com/apikey) | Live WebSocket + 单次令牌 | 原版图片、工具及小游戏逻辑保留，待复测 |
-| OpenAI | [API keys](https://platform.openai.com/api-keys) | Realtime WebRTC | 图片及 sendPhoto 暂未适配；游戏事件仅空闲时发送 |
-| 通义千问 | [阿里云百炼](https://help.aliyun.com/zh/model-studio/realtime) | Qwen Omni WebRTC | 仅北京地域接口；图片、sendPhoto、小游戏语音解说暂未适配 |
+| Gemini | [AI Studio](https://aistudio.google.com/apikey) | Live WebSocket + 单次令牌 | 通话中图片、原有工具与两种小游戏事件已编写，待实测 |
+| OpenAI | [API keys](https://platform.openai.com/api-keys) | Realtime WebRTC | 通话中压缩图片及游戏事件已编写，空闲时发送；sendPhoto 暂未适配，待实测 |
+| 通义千问 | [阿里云百炼](https://help.aliyun.com/zh/model-studio/realtime) | Qwen Omni WebRTC | 仅北京地域接口；支持边通话边玩；图片、sendPhoto、自动游戏语音解说暂未适配 |
 
 三家均须实测连接、主动开口、双向音频、字幕、打断及挂断。普通文本模型、普通 TTS 或 ChatGPT Plus 订阅不能替代 Realtime API。仅在供应商授权地区与服务条款允许的条件下使用。音色采用官方预设，不克隆演员声音。豆包尚未接入。
 
