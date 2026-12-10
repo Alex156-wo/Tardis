@@ -17,6 +17,7 @@ export function createRtcVoice(o: Options): RtcVoiceSession {
   const channels = new Set<RTCDataChannel>();
   const abort = new AbortController();
   let channel: RTCDataChannel | null = null, closed = false, created = false, configured = false, ready = false, busy = false;
+  let stage='RTC_INIT';
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let disconnected: ReturnType<typeof setTimeout> | undefined;
   const track = o.stream.getAudioTracks()[0];
@@ -43,7 +44,7 @@ export function createRtcVoice(o: Options): RtcVoiceSession {
   };
   const initialize = () => {
     if (closed || !created || channel?.readyState !== 'open' || pc.connectionState !== 'connected' || configured) return;
-    configured = true;
+    configured = true; stage='SESSION_UPDATE';
     if (o.provider === 'openai') { void activate(); return; }
     send({ type: 'session.update', session: { modalities: ['text','audio'], voice: o.voice, instructions: o.instructions + '\nWhen the call connects, greet the user immediately in character.', turn_detection: { type: 'server_vad' }, input_audio_transcription: { model: 'qwen3-asr-flash-realtime' } } });
   };
@@ -71,14 +72,15 @@ export function createRtcVoice(o: Options): RtcVoiceSession {
     clearTimeout(disconnected);
     if (closed) return;
     if (pc.connectionState === 'connected') initialize();
-    if (['failed','closed'].includes(pc.connectionState)) fail('WebRTC connection failed.');
-    if (pc.connectionState === 'disconnected') disconnected = setTimeout(() => fail('WebRTC disconnected.'), 5000);
+    if (['failed','closed'].includes(pc.connectionState)) fail(stage+': WebRTC connection failed.');
+    if (pc.connectionState === 'disconnected') disconnected = setTimeout(() => fail(stage+': WebRTC disconnected.'), 5000);
   };
   const start = async () => {
-    timeout = setTimeout(() => fail('Realtime connection timed out.'), 45000);
+    timeout = setTimeout(() => fail(stage+': realtime connection timed out.'), 65000);
     try {
       if (!track) throw new Error('No microphone track');
-      await pc.setLocalDescription(await pc.createOffer());
+      stage='RTC_OFFER'; await pc.setLocalDescription(await pc.createOffer());
+      stage='ICE_GATHERING';
       if (o.provider === 'qwen' && pc.iceGatheringState !== 'complete') {
         await new Promise<void>(resolve => {
           const listener = () => { if (pc.iceGatheringState === 'complete' || closed) done(); };
@@ -89,11 +91,14 @@ export function createRtcVoice(o: Options): RtcVoiceSession {
         });
       }
       if (closed) return;
+      stage='SDP_REQUEST';
       const response = await fetch('/api/realtime-sdp', {method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+o.secret}, cache:'no-store', signal:abort.signal, body:JSON.stringify({provider:o.provider,sdp:pc.localDescription?.sdp,instructions:o.instructions,voice:o.voice})});
+      stage='SDP_HTTP_'+response.status;
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || typeof data.sdp !== 'string') throw new Error(data.error || 'SDP exchange failed.');
-      if (!closed) await pc.setRemoteDescription({type:'answer',sdp:data.sdp});
-    } catch(e) { if (!closed) fail(e instanceof Error ? e.message : 'Realtime connection failed.'); }
+      if (!response.ok || typeof data.sdp !== 'string') throw new Error(typeof data.error==='string'?data.error:'SDP exchange failed (HTTP '+response.status+').');
+      stage='RTC_ANSWER';
+      if (!closed) {await pc.setRemoteDescription({type:'answer',sdp:data.sdp});if(stage==='RTC_ANSWER')stage='RTC_CONNECT';}
+    } catch(e) { if (!closed) fail(stage+': '+(e instanceof Error ? e.message : 'Realtime connection failed.')); }
   };
   return { close, start, sendRealtimeInput: input => {
     if (!ready || closed || !input.text || o.provider !== 'openai' || busy) return;
