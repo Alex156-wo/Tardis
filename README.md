@@ -73,7 +73,13 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 只部署 dist 到 GitHub Pages 等纯静态平台无法调用 `/api/live-token`；本版需要自有服务端函数，但不需要作者的服务器或账号系统。
 
-## 语音引擎（开发预览）
+## Qwen WebSocket 私人测试模式
+
+千问默认改为同源 WebSocket 中转（仅 HTTPS Vercel 部署，需 Fluid compute 支持 WebSocket）。原 WebRTC 路径保留：网址追加 `?qwenTransport=rtc` 即可切回。仍使用原有北京业务空间、服务端 API Key 和个人访问口令，无需申请新凭证。
+
+音频在浏览器采集后转成 16 kHz 单声道 PCM，经私人 Vercel Function 转发给千问，返回 24 kHz PCM 播放。使用服务器端鉴权、同源检查、消息尺寸与速率限制，以及四分钟服务端会话上限。语音数据、上下文及字幕会经过自己的 Vercel 服务和阿里云；不主动记录内容。请保留部署保护。Vercel 中转会额外消耗 Functions 资源，模型调用按原供应商价格计费。
+
+此分支是独立语音诊断版，尚未合并小游戏改动；图片、工具调用和游戏事件转发未启用。普通 Vite 本地开发不提供此 WebSocket 服务；需支持 Node HTTP server upgrade 的部署环境。真实连接、音色、字幕、打断及移动端播放必须实际测试。\n\n## 语音引擎（开发预览）
 
 | 引擎 | 官方申请/文档 | 通话方式 | 当前限制 |
 |---|---|---|---|
