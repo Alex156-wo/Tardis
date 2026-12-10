@@ -5,7 +5,8 @@
   "outputDirectory": "dist",
   "git": {
     "deploymentEnabled": {
-      "feature/gift-inventory": false
+      "feature/gift-inventory": false,
+      "framework-kit": false
     }
   }
 }

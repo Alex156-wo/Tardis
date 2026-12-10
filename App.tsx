@@ -4,6 +4,9 @@ import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
 import { requestLiveToken } from './services/liveAuth';
 import { VOICE_PROVIDERS, providerVoice, type VoiceProvider } from './services/voiceProviders';
 import { createRtcVoice } from './services/rtcVoice';
+import { WORLD, worldStorage, storageKey } from './worlds/active-data.mjs';
+import { IS_DOCTOR_WORLD } from './worlds/active-story';
+import { pickWorldCaller } from './engine/world.mjs';
 import { AppState, CallerIdentity, HistoryItem } from './types';
 import { 
   getSystemInstruction, 
@@ -66,22 +69,11 @@ const GamepadIcon = () => (
 
 
 const CONTACT_UNLOCK_THRESHOLD = 3;
-const CORE_CONTACT_IDS = ['doctor', 'river_song', 'master_missy'];
-const PERSONAL_ANCHOR_SLOTS = [
-  { id: 'personal_anchor_1', label: 'ANCHOR 01', hint: 'Family / close friend' },
-  { id: 'personal_anchor_2', label: 'ANCHOR 02', hint: 'Friend / classmate / coworker' },
-  { id: 'personal_anchor_3', label: 'ANCHOR 03', hint: 'Neighbor / trusted ordinary person' },
-];
+const CORE_CONTACT_IDS = WORLD.coreContactIds as string[];
+const PERSONAL_ANCHOR_SLOTS = WORLD.personalAnchorSlots as {id:string;label:string;hint:string}[];
+const PERSONAL_ANCHOR_SCENARIOS = WORLD.personalAnchorScenarios as string[];
+const PRIMARY_CALLER = POTENTIAL_CALLERS.find(c=>c.id===WORLD.primaryContactId) || POTENTIAL_CALLERS[0];
 const GIFT_CONTACT_IDS = [...new Set([...POTENTIAL_CALLERS.map(c=>c.id), ...VIP_CALLERS.map(c=>c.id), ...PERSONAL_ANCHOR_SLOTS.map(c=>c.id)])];
-const PERSONAL_ANCHOR_SCENARIOS = [
-  "You are an ordinary person close to the user. You just saw an impossible blue box appear near the user and you are calling in panic.",
-  "You noticed the user receiving a call from an important official and you are trying to sound calm while asking what is going on.",
-  "You accidentally overheard the words 'alien incident' and the user's name in the same sentence. You are worried, confused, and trying not to overreact.",
-  "A strange local event happened near you: time skipped, lights flickered, or a statue moved. You are calling the user because somehow they always know weird things.",
-  "You are calling about a normal daily issue, but you slowly realize the user is dealing with something much bigger and more impossible.",
-  "You saw the user vanish for a second in a shimmer of blue light. You are calling to ask whether they are okay and why this keeps happening."
-];
-
 
 // --- LONG PRESS BUTTON COMPONENT ---
 interface LongPressButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -251,11 +243,13 @@ const AffectionMeter = ({ score, color, max = 10 }: { score: number, color: stri
   );
 };
 
+const WorldContactChoices = ({onSelect}:{onSelect:(id:string)=>void})=><div className="grid grid-cols-2 gap-4 w-full max-w-sm">{CORE_CONTACT_IDS.map(id=>POTENTIAL_CALLERS.find(c=>c.id===id)).filter(Boolean).map(c=><button key={c!.id} onClick={()=>onSelect(c!.id)} className="p-4 rounded border border-cyan-500 bg-cyan-900/30 text-cyan-200">{c!.name}</button>)}</div>;
+
 const RecipientSelector = ({ onSelect, onCancel }: { onSelect: (callerId: string) => void, onCancel: () => void }) => {
   return (
     <div className="absolute inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-6 animate-fade-in">
        <h3 className="text-xl font-['Audiowide'] text-cyan-400 mb-6 tracking-widest">TRANSMIT IMAGE TO:</h3>
-       <div className="grid grid-cols-2 gap-4 w-full max-w-sm">
+       {IS_DOCTOR_WORLD ? (<div className="grid grid-cols-2 gap-4 w-full max-w-sm">
          <button onClick={() => onSelect('doctor')} className="p-4 border border-cyan-500 bg-cyan-900/30 hover:bg-cyan-800/50 rounded flex flex-col items-center hover:scale-105 transition-all">
              <span className="text-cyan-300 font-bold">THE DOCTOR</span>
          </button>
@@ -271,7 +265,7 @@ const RecipientSelector = ({ onSelect, onCancel }: { onSelect: (callerId: string
          <button onClick={() => onSelect('river_song')} className="p-4 border border-yellow-500 bg-yellow-900/30 hover:bg-yellow-800/50 rounded flex flex-col items-center hover:scale-105 transition-all col-span-2">
              <span className="text-yellow-300 font-bold">RIVER SONG</span>
          </button>
-       </div>
+       </div>) : <WorldContactChoices onSelect={onSelect}/>}
        <button onClick={onCancel} className="mt-8 text-red-400 hover:text-red-200 uppercase tracking-widest text-sm hover:underline">Cancel Transmission</button>
     </div>
   );
@@ -281,7 +275,7 @@ const GamePartnerSelector = ({ onSelect, onCancel }: { onSelect: (callerId: stri
   return (
     <div className="absolute inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-6 animate-fade-in">
        <h3 className="text-xl font-['Audiowide'] text-cyan-400 mb-6 tracking-widest">SELECT GAME PARTNER:</h3>
-       <div className="grid grid-cols-2 gap-4 w-full max-w-sm">
+       {IS_DOCTOR_WORLD ? (<div className="grid grid-cols-2 gap-4 w-full max-w-sm">
          <button onClick={() => onSelect('doctor')} className="p-4 border border-cyan-500 bg-cyan-900/30 hover:bg-cyan-800/50 rounded flex flex-col items-center hover:scale-105 transition-all">
              <span className="text-cyan-300 font-bold">THE DOCTOR</span>
          </button>
@@ -297,7 +291,7 @@ const GamePartnerSelector = ({ onSelect, onCancel }: { onSelect: (callerId: stri
          <button onClick={() => onSelect('ex_partner')} className="p-4 border border-purple-500 bg-purple-900/30 hover:bg-purple-800/50 rounded flex flex-col items-center hover:scale-105 transition-all col-span-2">
              <span className="text-purple-300 font-bold">EX</span>
          </button>
-       </div>
+       </div>) : <WorldContactChoices onSelect={onSelect}/>}
        <button onClick={onCancel} className="mt-8 text-red-400 hover:text-red-200 uppercase tracking-widest text-sm hover:underline">Cancel Game</button>
     </div>
   );
@@ -410,23 +404,24 @@ const ReceivedPhotoOverlay = ({ description, onClose, caller }: { description: s
 
 const App: React.FC = () => {
   const [appState, setAppState] = useState<AppState>(AppState.IDLE);
-  const [caller, setCaller] = useState<CallerIdentity>(POTENTIAL_CALLERS[0]);
+  useEffect(()=>{if(!IS_DOCTOR_WORLD)document.title=WORLD.title;},[]);
+  const [caller, setCaller] = useState<CallerIdentity>(PRIMARY_CALLER);
   const [isGlitching, setIsGlitching] = useState(false);
   const [giftState, setGiftState] = useState(() => {
-    try { return readGiftState(localStorage,GIFT_CONTACT_IDS); } catch { return createGiftState(); }
+    try { return readGiftState(worldStorage,GIFT_CONTACT_IDS); } catch { return createGiftState(); }
   });
   const giftStateRef = useRef(giftState);
   const scores = giftState.scores;
   const [giftPanelOpen,setGiftPanelOpen] = useState(false);
   const [giftFeedback,setGiftFeedback] = useState('');
-  const [giftRecipient,setGiftRecipient] = useState('doctor');
+  const [giftRecipient,setGiftRecipient] = useState(WORLD.primaryContactId as string);
   // Persist stock, affinity and transfer log together, before reporting success.
   const transactGift = useCallback((change:(state:any)=>any) => {
     try {
-      const current=readGiftState(localStorage,GIFT_CONTACT_IDS);
+      const current=readGiftState(worldStorage,GIFT_CONTACT_IDS);
       const result=change(current);
       if(!result.ok){setGiftFeedback(result.reason || '操作未完成');return null;}
-      localStorage.setItem(GIFT_KEY,JSON.stringify(result.state));
+      worldStorage.setItem(GIFT_KEY,JSON.stringify(result.state));
       giftStateRef.current=result.state;
       setGiftState(result.state);
       return result;
@@ -437,8 +432,8 @@ const App: React.FC = () => {
   },[]);
   useEffect(()=>{
     const sync=(e:StorageEvent)=>{
-      if(e.key!==GIFT_KEY)return;
-      try {const state=readGiftState(localStorage,GIFT_CONTACT_IDS);giftStateRef.current=state;setGiftState(state);}catch{setGiftFeedback('礼物存档无法读取。');}
+      if(e.key!==storageKey(GIFT_KEY))return;
+      try {const state=readGiftState(worldStorage,GIFT_CONTACT_IDS);giftStateRef.current=state;setGiftState(state);}catch{setGiftFeedback('礼物存档无法读取。');}
     };
     window.addEventListener('storage',sync);
     return()=>window.removeEventListener('storage',sync);
@@ -458,9 +453,9 @@ const App: React.FC = () => {
   const [userApiKey, setUserApiKey] = useState<string>(''); // Personal deployment secret only
   const [connectionError, setConnectionError] = useState('');
   const [voiceProvider, setVoiceProvider] = useState<VoiceProvider>(() => {
-    try { const saved = localStorage.getItem('tardis_voice_provider'); return VOICE_PROVIDERS.some(p => p.id === saved) ? saved as VoiceProvider : 'gemini'; } catch { return 'gemini'; }
+    try { const saved = worldStorage.getItem('tardis_voice_provider'); return VOICE_PROVIDERS.some(p => p.id === saved) ? saved as VoiceProvider : 'gemini'; } catch { return 'gemini'; }
   });
-  const changeVoiceProvider = (provider: VoiceProvider) => { setVoiceProvider(provider); try { localStorage.setItem('tardis_voice_provider', provider); } catch {} setConnectionError(''); };
+  const changeVoiceProvider = (provider: VoiceProvider) => { setVoiceProvider(provider); try { worldStorage.setItem('tardis_voice_provider', provider); } catch {} setConnectionError(''); };
   const callEpochRef = useRef(0);
   const callTimeoutRef = useRef<number | null>(null);
 
@@ -486,7 +481,7 @@ const App: React.FC = () => {
   const sourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const sessionRef = useRef<any>(null); 
   const currentHistoryRef = useRef<HistoryItem[]>([]); 
-  const currentCallerIdRef = useRef<string>(POTENTIAL_CALLERS[0].id); 
+  const currentCallerIdRef = useRef<string>(PRIMARY_CALLER.id); 
   const startTimeRef = useRef<number>(0);
   const cleanupInProgressRef = useRef<boolean>(false);
   const swipeStartXRef = useRef<number | null>(null);
@@ -499,7 +494,7 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const savedFavorites = localStorage.getItem('favorite_contacts');
+    const savedFavorites = worldStorage.getItem('favorite_contacts');
     if (savedFavorites) {
       try { setFavoriteContacts(JSON.parse(savedFavorites)); } catch(e) {}
     }
@@ -508,19 +503,19 @@ const App: React.FC = () => {
   useEffect(() => {
     // Gift ledger migrates legacy relationship scores during initial load.
     
-    const savedAvatar = localStorage.getItem('user_avatar');
+    const savedAvatar = worldStorage.getItem('user_avatar');
     if (savedAvatar) {
         try { setAvatarConfig(JSON.parse(savedAvatar)); } catch(e) {}
     }
 
-    const savedContacts = localStorage.getItem('custom_contacts');
+    const savedContacts = worldStorage.getItem('custom_contacts');
     if (savedContacts) {
       try { setCustomContacts(JSON.parse(savedContacts)); } catch(e) {}
     }
 
-    localStorage.removeItem('gemini_api_key'); // No provider key in browser storage.
+    worldStorage.removeItem('gemini_api_key'); // No provider key in browser storage.
 
-    const savedIncomingCounts = localStorage.getItem('incoming_call_counts');
+    const savedIncomingCounts = worldStorage.getItem('incoming_call_counts');
     if (savedIncomingCounts) {
       try { setIncomingCounts(JSON.parse(savedIncomingCounts)); } catch(e) {}
     }
@@ -534,7 +529,7 @@ const App: React.FC = () => {
 
   const saveAvatar = (config: AvatarConfig) => {
       setAvatarConfig(config);
-      localStorage.setItem('user_avatar', JSON.stringify(config));
+      worldStorage.setItem('user_avatar', JSON.stringify(config));
   };
 
   const handleSaveContact = (id: string, name: string, persona: string) => {
@@ -543,7 +538,7 @@ const App: React.FC = () => {
     if (PERSONAL_ANCHOR_SLOTS.some(slot => slot.id === id) && !trimmedName) return;
     const updated = { ...customContacts, [id]: { name: trimmedName, persona: trimmedPersona } };
     setCustomContacts(updated);
-    localStorage.setItem('custom_contacts', JSON.stringify(updated));
+    worldStorage.setItem('custom_contacts', JSON.stringify(updated));
     setEditingContactId(null);
   };
 
@@ -568,7 +563,7 @@ const App: React.FC = () => {
     currentHistoryRef.current=[];
     if (!history.length) return;
     const summary=history.slice(-15).map(h=>h.role+': '+h.text).join('\n');
-    try {localStorage.setItem(`memory_${callerId}`,summary);}catch{}
+    try {worldStorage.setItem(`memory_${callerId}`,summary);}catch{}
     if(history.length>2 && GIFT_CONTACT_IDS.includes(callerId)){
       const exchanged=history.some(h=>h.role==='user'&&h.text.trim())&&history.some(h=>h.role==='model'&&h.text.trim());
       const result=transactGift(state=>{
@@ -585,7 +580,7 @@ const App: React.FC = () => {
   }, [transactGift]);
 
   const loadMemory = useCallback((callerId: string) => {
-    const memory = localStorage.getItem(`memory_${callerId}`) || "No previous contact recorded.";
+    const memory = worldStorage.getItem(`memory_${callerId}`) || "No previous contact recorded.";
     return { memory, score:scoreOf(giftStateRef.current,callerId) };
   }, []);
 
@@ -627,9 +622,10 @@ const App: React.FC = () => {
     if (CORE_CONTACT_IDS.includes(callerId) || PERSONAL_ANCHOR_SLOTS.some(slot => slot.id === callerId)) return;
     const nextCounts = { ...incomingCounts, [callerId]: (incomingCounts[callerId] || 0) + 1 };
     setIncomingCounts(nextCounts);
-    localStorage.setItem('incoming_call_counts', JSON.stringify(nextCounts));
+    worldStorage.setItem('incoming_call_counts', JSON.stringify(nextCounts));
   }, [incomingCounts]);
   const prepareRandomCaller = useCallback(() => {
+      if(!IS_DOCTOR_WORLD){setCaller(hydrateCallerForConversation(pickWorldCaller(WORLD)));return;}
       const rand = Math.random();
       if (rand > 0.60) {
          const specialCallers = POTENTIAL_CALLERS.filter(c => c.type === 'VILLAIN' || c.type === 'LEGACY');
@@ -641,7 +637,7 @@ const App: React.FC = () => {
       } 
       else if (rand > 0.40) {
          const randomAdventure = DOCTOR_ADVENTURES[Math.floor(Math.random() * DOCTOR_ADVENTURES.length)];
-         setCaller({ ...POTENTIAL_CALLERS[0], adventure: randomAdventure });
+         setCaller({ ...PRIMARY_CALLER, adventure: randomAdventure });
       }
       else if (rand > 0.20) {
          const earthCallers = POTENTIAL_CALLERS.filter(c => c.type === 'EARTH');
@@ -671,7 +667,7 @@ const App: React.FC = () => {
          const randomScenario = scenarios ? scenarios[Math.floor(Math.random() * scenarios.length)] : "Unknown crisis.";
          setCaller({ ...vip, currentScenario: randomScenario });
       }
-  }, [customContacts]);
+  }, [customContacts, hydrateCallerForConversation]);
 
   useEffect(() => {
     if (appState === AppState.IDLE && !giftPanelOpen) {
@@ -724,7 +720,7 @@ const App: React.FC = () => {
     setPendingPhoto(null);
     setReceivedPhotoData(null);
     setIsGameActive(false); 
-    setTimeout(() => { setCaller(POTENTIAL_CALLERS[0]); }, 1000); 
+    setTimeout(() => { setCaller(PRIMARY_CALLER); }, 1000); 
   }, [stopAudio]);
 
   const startConversation = async (specificCaller?: CallerIdentity, isGameMode: boolean = false) => {
@@ -961,7 +957,7 @@ const App: React.FC = () => {
   };
   const handlePhotoRecipientSelect = (callerId: string) => {
       setShowRecipientModal(false);
-      const selectedCaller = getCallerById(callerId) || POTENTIAL_CALLERS[0];
+      const selectedCaller = getCallerById(callerId) || PRIMARY_CALLER;
       const activeCaller = { ...hydrateCallerForConversation(selectedCaller), initialImage: pendingPhoto || undefined };
       startConversation(activeCaller);
   };
@@ -979,15 +975,15 @@ const App: React.FC = () => {
 
       if (eventText.includes("leveled up")) {
           const id = currentCallerIdRef.current;
-          if (['ex_partner', 'friend_sam', 'master_missy', 'river_song'].includes(id)) {
+          if (WORLD.gameAffinityIds.includes(id)) {
              transactGift(state=>({ok:true,state:addAffinity(state,id,1)}));
           }
       }
   };
 
-  const handleManualCall = () => callContact('doctor');
-  const handleCallMaster = () => callContact('master_missy');
-  const handleCallRiver = () => callContact('river_song');
+  const handleManualCall = () => callContact(WORLD.primaryContactId);
+  const handleCallMaster = () => callContact(IS_DOCTOR_WORLD?'master_missy':WORLD.primaryContactId);
+  const handleCallRiver = () => callContact(IS_DOCTOR_WORLD?'river_song':WORLD.primaryContactId);
 
   const coreContacts = CORE_CONTACT_IDS
     .map(id => getCallerById(id))
@@ -1020,23 +1016,23 @@ const App: React.FC = () => {
   };
 
   const callerStatus = (active: CallerIdentity = caller) => {
-    if (active.id === 'doctor') return 'Doctor: Repairing TARDIS';
-    if (active.id === 'river_song') return 'River: Spoilers pending';
-    if (active.id === 'master_missy') return 'Missy: Definitely not behaving';
+    const worldStatus=(WORLD.status as Record<string,string>)[active.id];
+    if(worldStatus)return worldStatus;
+    if(!IS_DOCTOR_WORLD)return active.name+': Signal available';
     if (active.id.startsWith('personal_anchor')) return `${active.name}: Ordinary life disrupted`;
     if (active.type === 'EARTH') return `${active.name}: Earth signal unstable`;
     if (active.type === 'VILLAIN') return `${active.name}: Threat detected`;
     return `${active.name}: Signal drifting`;
   };
 
-  const currentCrisis = caller.currentScenario || caller.adventure || (appState === AppState.CONNECTED ? 'Temporal Rift Detected' : 'Awaiting anomaly');
+  const currentCrisis = caller.currentScenario || caller.adventure || (appState === AppState.CONNECTED ? (IS_DOCTOR_WORLD?'Temporal Rift Detected':'Signal detected') : (IS_DOCTOR_WORLD?'Awaiting anomaly':'Awaiting signal'));
 
   const toggleFavorite = (id: string) => {
     const next = favoriteContacts.includes(id)
       ? favoriteContacts.filter(item => item !== id)
       : [...favoriteContacts, id];
     setFavoriteContacts(next);
-    localStorage.setItem('favorite_contacts', JSON.stringify(next));
+    worldStorage.setItem('favorite_contacts', JSON.stringify(next));
   };
 
   const personalContacts = PERSONAL_ANCHOR_SLOTS
@@ -1045,7 +1041,7 @@ const App: React.FC = () => {
   const allDirectoryContacts = [...coreContacts, ...personalContacts, ...unlockedContacts];
   const giftContacts=[...new Map([...allDirectoryContacts,...(appState===AppState.CONNECTED?[caller]:[])].map(c=>[c.id,c])).values()];
   const openGiftPanel=()=>{
-    setGiftRecipient(appState===AppState.CONNECTED?caller.id:'doctor');
+    setGiftRecipient(appState===AppState.CONNECTED?caller.id:WORLD.primaryContactId);
     setGiftPanelOpen(true);
   };
   const handleSendGift=(id:string,contactId:string)=>{
@@ -1098,17 +1094,17 @@ const App: React.FC = () => {
   );
 
   return (
-    <div className={`tardis-app-shell relative w-full h-screen bg-black overflow-hidden flex flex-col items-center justify-center text-white transition-all duration-100 ${isGlitching ? 'translate-x-1 grayscale' : ''}`}>
+    <div style={!IS_DOCTOR_WORLD?({'--world-accent':WORLD.theme?.accent||'#22d3ee','--world-secondary':WORLD.theme?.secondary||'#60a5fa'} as React.CSSProperties):undefined} className={`tardis-app-shell relative w-full h-screen bg-black overflow-hidden flex flex-col items-center justify-center text-white transition-all duration-100 ${isGlitching ? 'translate-x-1 grayscale' : ''}`}>
       <div className="absolute inset-0 z-50 crt-overlay h-full w-full pointer-events-none"></div>
       <div className="absolute inset-0 z-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-900/40 via-black to-black"></div>
-      <GhostTardis />
+      {IS_DOCTOR_WORLD && <GhostTardis />}
       {appState === AppState.IDLE && <div style={{position:'relative',zIndex:40,flexShrink:0,padding:'4px 8px',background:'#101827',color:'#a5f3fc',fontSize:'12px'}}>
         <label>VOICE ENGINE / 语音引擎 <select aria-label="Voice engine" value={voiceProvider} onChange={e => changeVoiceProvider(e.target.value as VoiceProvider)} style={{background:'#172554',color:'#fff',border:'1px solid #155e75',padding:'5px',borderRadius:'5px'}}>
           {VOICE_PROVIDERS.map(p => <option value={p.id} key={p.id}>{p.label}</option>)}
         </select></label>
         {voiceProvider !== 'gemini' && <span style={{marginLeft:'8px'}}>Voice preview · 图片暂不支持</span>}
       </div>}
-      <aside className="fan-project-notice" style={{position:'relative',zIndex:40,flexShrink:0,width:'100%',textAlign:'center',padding:'6px 12px',fontSize:'11px',lineHeight:1.4,color:'#cbd5e1',background:'#101827'}}>本项目是由个人粉丝制作的免费、非商业性同人软件，与 BBC、BBC Studios 及《神秘博士》官方不存在任何关联或授权关系。原作相关知识产权归各自权利人所有。</aside>
+      <aside className="fan-project-notice" style={{position:'relative',zIndex:40,flexShrink:0,width:'100%',textAlign:'center',padding:'6px 12px',fontSize:'11px',lineHeight:1.4,color:'#cbd5e1',background:'#101827'}}>{WORLD.notice}</aside>
       
       {giftPanelOpen&&<GiftPanel state={giftState} contacts={giftContacts} initialRecipient={giftRecipient} lockedRecipient={appState===AppState.CONNECTED?caller.id:undefined} feedback={giftFeedback} onSend={handleSendGift} onReceiveTest={import.meta.env.DEV?handleTestReceive:undefined} onClose={()=>setGiftPanelOpen(false)}/>}
       {!giftPanelOpen&&giftFeedback&&<div role="status" style={{position:'fixed',bottom:90,left:12,right:12,zIndex:90,maxWidth:440,margin:'auto'}} className="rounded-xl bg-slate-950 border border-cyan-700 p-3 text-sm text-cyan-100 shadow-xl"><span>{giftFeedback}</span><div className="flex justify-end gap-3 mt-2"><button className="text-xs text-cyan-300" onClick={openGiftPanel}>查看库存</button><button className="text-xs text-slate-400" onClick={()=>setGiftFeedback('')}>关闭</button></div></div>}
@@ -1170,7 +1166,7 @@ const App: React.FC = () => {
 
       <div className="mobile-status-bar">
         <span>{mobileTime}</span>
-        <span>{appState === AppState.CONNECTED ? 'TARDIS: LINKED' : appState === AppState.INCOMING_CALL ? 'TARDIS: RINGING' : 'TARDIS: SCANNING'}</span>
+        <span>{(IS_DOCTOR_WORLD?'TARDIS':WORLD.title)+': '+(appState === AppState.CONNECTED ? 'LINKED' : appState === AppState.INCOMING_CALL ? 'RINGING' : 'SCANNING')}</span>
         <span>{callerStatus()}</span>
       </div>
 
@@ -1233,8 +1229,8 @@ const App: React.FC = () => {
 
       <div className="tardis-main-frame relative z-20 w-full max-w-4xl h-full flex flex-col items-center justify-between py-12">
         <div className="desktop-title text-center space-y-2 mt-8">
-           <h1 className={`text-4xl md:text-6xl font-['Audiowide'] text-cyan-400 tracking-wider shadow-[0_0_15px_rgba(34,211,238,0.5)] ${isGlitching ? 'opacity-50 blur-sm' : ''}`}>T.A.R.D.I.S.</h1>
-           <p className="text-sm font-['Share_Tech_Mono'] text-blue-200 uppercase tracking-[0.2em]">Type 40 • Time Travel Capsule • Audio Link</p>
+           <h1 style={!IS_DOCTOR_WORLD?{color:'var(--world-accent)'}:undefined} className={`text-4xl md:text-6xl font-['Audiowide'] text-cyan-400 tracking-wider shadow-[0_0_15px_rgba(34,211,238,0.5)] ${isGlitching ? 'opacity-50 blur-sm' : ''}`}>{WORLD.title}</h1>
+           <p className="text-sm font-['Share_Tech_Mono'] text-blue-200 uppercase tracking-[0.2em]">{WORLD.subtitle}</p>
            {isGlitching && ( <p className="text-red-500 font-bold animate-pulse text-xs bg-black/80 inline-block px-2">⚠ SIGNAL UNSTABLE ⚠</p> )}
         </div>
         
@@ -1351,7 +1347,7 @@ const App: React.FC = () => {
             <section className="border border-cyan-800/70 bg-black/50 backdrop-blur-md rounded-2xl p-4 shadow-[0_0_30px_rgba(0,180,255,0.12)]">
               <div className="flex items-center justify-between gap-3 border-b border-cyan-900/70 pb-3 mb-3">
                 <div>
-                  <h2 className="font-['Audiowide'] text-cyan-300 tracking-[0.18em] text-sm md:text-base">TARDIS DIRECTORY</h2>
+                  <h2 className="font-['Audiowide'] text-cyan-300 tracking-[0.18em] text-sm md:text-base">{WORLD.directoryTitle}</h2>
                   <p className="text-[10px] text-cyan-700 uppercase tracking-widest">Call trusted contacts · ordinary anchors · unlocked transmissions</p>
                 </div>
                 <button

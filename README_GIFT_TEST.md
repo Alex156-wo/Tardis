@@ -1,6 +1,6 @@
 # Gift Locker — local-only development branch
 
-This branch is for local review. Do not merge or deploy until approved. The feature/gift-inventory branch has Vercel Git deployments disabled. Main and self-hosted-live are unchanged. A release requires explicit user approval.
+The gift version was approved for a manual private preview deployment. The feature/gift-inventory and framework-kit branches have automatic Vercel Git deployments disabled. Main and self-hosted-live are unchanged. A future release requires explicit user approval.
 
 ## Run
 1. Download the ZIP of the feature/gift-inventory branch, unzip, or clone the branch.

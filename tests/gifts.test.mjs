@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGiftState,readGiftState,sendGift,receiveGift,scoreOf,addAffinity,pickReturnGift,giftItem,giftContext,GIFT_KEY} from '../services/gifts.mjs';
+import {createGiftLedger} from '../engine/inventory.mjs';
+import {doctorWho} from '../worlds/doctor-who/data.mjs';
+const GIFT_KEY='tardis_gifts_v1';
+const {createGiftState,readGiftState,sendGift,receiveGift,scoreOf,addAffinity,pickReturnGift,giftItem,giftContext}=createGiftLedger(doctorWho.gifts,GIFT_KEY);
 test('initial stock, ordinary transfer and empty stock',()=>{const s=createGiftState();assert.equal(Object.values(s.inventory).reduce((a,b)=>a+b,0),12);const r=sendGift(s,'tea','doctor',1);assert.equal(r.state.inventory.tea,0);assert.equal(scoreOf(r.state,'doctor'),2);assert.equal(sendGift(r.state,'tea','doctor').ok,false);assert.equal(s.inventory.tea,1);});
 test('rare receipt, correct favorite, wrong recipient and affinity cap',()=>{const s=receiveGift(createGiftState({doctor:8}),'custard','river_song',1).state;assert.equal(s.inventory.custard,1);const r=sendGift(s,'custard','doctor',2);assert.equal(r.event.bonus,3);assert.equal(r.event.actual,2);assert.equal(scoreOf(r.state,'doctor'),10);assert.equal(r.state.inventory.custard,0);assert.equal(sendGift(s,'custard','master_missy').event.bonus,1);assert.equal(scoreOf(addAffinity(r.state,'doctor',1),'doctor'),10);assert.match(giftContext(r.state,'doctor'),/your favorite gift/);});
 test('legacy scores and persisted inventory',()=>{const store=new Map([['relationship_score_doctor','7']]);const storage={getItem:k=>store.get(k)??null};let s=readGiftState(storage,['doctor']);assert.equal(scoreOf(s,'doctor'),7);s=sendGift(s,'tea','doctor').state;store.set(GIFT_KEY,JSON.stringify(s));const saved=readGiftState(storage,['doctor']);assert.equal(saved.inventory.tea,0);assert.equal(scoreOf(saved,'doctor'),8);});

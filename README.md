@@ -1,12 +1,28 @@
-# TARDIS Talk — Personal Fan Edition (v0.6.0-preview)
+# TARDIS Talk — Personal Fan Edition (v0.7.0-framework-preview)
 
 > 本项目是由个人粉丝制作的免费、非商业性同人软件，与 BBC、BBC Studios 及《神秘博士》官方不存在任何关联或授权关系。原作相关知识产权归各自权利人所有。
 >
 > An unofficial, free, non-commercial fan project. Not affiliated with, endorsed by, or licensed by BBC or BBC Studios. Original franchise rights belong to their respective owners.
 
-**开发预览版：三家语音引擎已编写适配代码，但尚未完成构建和真实 API 通话验证。请勿视作稳定发布。**
+**开发预览版：三家语音引擎已编写适配代码；礼物版已通过构建，框架版仍需浏览器及真实语音通话验证。请勿视作稳定发布。**
 
 这是为个人同人体验设计的模拟来电网页。保留随机冒险来电、博士与其他联系人、自定义普通人联系人、关系记忆、像素头像、通话视觉效果及钓鱼小游戏。不是官方游戏，也不提供真实电话号码或公共聊天服务。
+
+## 创造自己的世界 / Build your own world
+
+《神秘博士》仍是完整默认世界。此框架预览版额外提供原创示例 Night Station，允许创作者基于相同来电、语音、记忆、好感度、礼物和库存模块开发自己的版本。它不是网页内的世界切换器。
+
+- [中文世界包开发指南](docs/WORLD_CREATION.md)
+- [编程 AI 接手说明](AGENTS.md)
+- [默认世界包](worlds/doctor-who/)
+- [原创世界模板](worlds/template/data.mjs)
+- [框架结构](docs/ARCHITECTURE.md)
+
+把此分支的源码交给编程 AI，要求它先读 AGENTS.md，再复制模板并改写人物、剧情、物品、语言和视觉主题。不要从零重写语音引擎。具体同人权利与许可请自行确认。本项目暂未正式授予开源许可证，第三方作品权利不属于项目作者。
+
+## 礼物系统
+
+原有18种道具（12种普通，6种角色专属稀有）、库存、回赠与好感度。打开 Gift Locker；收发记录随浏览器保存，虚拟道具不会产生真实交易。不同世界的存档在框架版中独立命名；默认博士世界沿用旧存储键。
 
 ## 使用方式：每个人自己的独立部署
 

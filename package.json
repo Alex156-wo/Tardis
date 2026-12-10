@@ -1,13 +1,14 @@
 {
   "name": "tardis-talk",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:gifts": "node --test tests/gifts.test.mjs"
+    "test:gifts": "node --test tests/gifts.test.mjs",
+    "test:worlds": "node --test tests/worlds.test.mjs"
   },
   "dependencies": {
     "react-dom": "^19.2.0",

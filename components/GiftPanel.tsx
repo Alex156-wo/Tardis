@@ -6,7 +6,7 @@ const categories=[['all','全部'],['clothes','衣服'],['food','食物'],['othe
 export function GiftPanel({state,contacts,initialRecipient,lockedRecipient,feedback,onSend,onReceiveTest,onClose}:Props){
   const [selected,setSelected]=useState(initialRecipient);
   const [filter,setFilter]=useState('all');
-  const [testItem,setTestItem]=useState('custard');
+  const [testItem,setTestItem]=useState(GIFT_ITEMS.find(i=>i.rare)?.id||GIFT_ITEMS[0].id);
   const recipient=lockedRecipient||contacts.find(c=>c.id===selected)?.id||contacts[0]?.id||'';
   const name=(id:string)=>contacts.find(c=>c.id===id)?.name||id;
   const total=GIFT_ITEMS.reduce((n,i)=>n+(state.inventory[i.id]||0),0);

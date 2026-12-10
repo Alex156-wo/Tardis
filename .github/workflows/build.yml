@@ -2,7 +2,7 @@ name: Build check
 
 on:
   push:
-    branches: [main, self-hosted-live, 'feature/gift-inventory']
+    branches: [main, self-hosted-live, 'feature/gift-inventory', framework-kit]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -33,10 +33,19 @@ jobs:
           fi
       - name: Test gift inventory rules
         run: npm run test:gifts
+      - name: Test world packs
+        run: npm run test:worlds
       - name: Build production bundle
         run: npm run build
       - name: Verify output
         run: test -s dist/index.html
+      - name: Build original sample world
+        run: |
+          sed -i "s@^// import { templateWorld }@import { templateWorld }@; s@^export const WORLD = validateWorld(doctorWho);@export const WORLD = validateWorld(templateWorld);@" worlds/active-data.mjs
+          npm run test:worlds
+          npm run build -- --outDir /tmp/tardis-original-world
+          test -s /tmp/tardis-original-world/index.html
+          git checkout -- worlds/active-data.mjs
       - name: Save build and resolved dependency lock
         uses: actions/upload-artifact@v4
         with:

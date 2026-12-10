@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {WORLD} from '../worlds/active-data.mjs';
+import {doctorWho} from '../worlds/doctor-who/data.mjs';
+import {templateWorld} from '../worlds/template/data.mjs';
+import {validateWorld,worldStorageKey,pickWorldCaller} from '../engine/world.mjs';
+import {createGiftLedger} from '../engine/inventory.mjs';
+import {GIFT_ITEMS,createGiftState} from '../services/gifts.mjs';
+test('default Doctor Who gift and contact data stays compatible',()=>{assert.equal(validateWorld(doctorWho).gifts.length,18);assert.deepEqual(doctorWho.coreContactIds,['doctor','river_song','master_missy']);assert.equal(worldStorageKey('doctor-who','tardis_gifts_v1'),'tardis_gifts_v1');});
+test('active pack supplies actual inventory',()=>{validateWorld(WORLD);assert.deepEqual(GIFT_ITEMS,WORLD.gifts);const s=createGiftState();for(const i of WORLD.gifts)assert.equal(s.inventory[i.id],i.rare?0:1);});
+test('original world can use the same gift engine and isolated keys',()=>{validateWorld(templateWorld);const l=createGiftLedger(templateWorld.gifts);let s=l.createGiftState();assert.equal(s.inventory.station_clock,0);s=l.receiveGift(s,'station_clock','courier').state;const r=l.sendGift(s,'station_clock','station_keeper');assert.equal(r.event.bonus,3);assert.equal(r.state.inventory.station_clock,0);assert.notEqual(worldStorageKey(templateWorld.id,'memory_doctor'),worldStorageKey('doctor-who','memory_doctor'));assert.equal(pickWorldCaller(templateWorld,()=>0).id,'station_keeper');});
+test('invalid favorite and missing primary contact are rejected',()=>{assert.throws(()=>validateWorld({...templateWorld,primaryContactId:'missing'}));assert.throws(()=>validateWorld({...templateWorld,gifts:[{...templateWorld.gifts[0],rare:true,favorite:'unknown'}]}));});
