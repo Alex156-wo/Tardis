@@ -39,7 +39,8 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    const stage=await page.locator('.ghost-tardis-stage').boundingBox();const hero=await rotor.boundingBox();assert.ok(stage&&hero&&gb.y>=stage.y-1&&gb.y+gb.height<=hero.y+hero.height+9,'ghost outside title + rotor zone');
    await page.screenshot({path:'test-results/mobile/'+name+'-'+width+'-ghost.png'});
    await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
-   await page.waitForTimeout(120);const visible=await ghost.isVisible();if(visible){await visibleGhost();const stage=await page.locator('.ghost-tardis-stage').boundingBox();assert.ok(stage&&stage.height>=140,'ghost visible outside usable hero area');}
+   await page.waitForFunction(()=>{const stage=document.querySelector('.ghost-tardis-stage');if(!stage)return true;const r=stage.getBoundingClientRect();const rotor=document.querySelector('.tardis-rotor')?.getBoundingClientRect();const status=document.querySelector('.mobile-status-bar')?.getBoundingClientRect();return getComputedStyle(stage).visibility==='hidden'||(r.height>=139&&!!rotor&&r.bottom<=rotor.bottom+10&&r.top>=(status?.bottom||0)-1);},{},{timeout:5000});
+   if(await ghost.isVisible())await visibleGhost();
    await page.evaluate(()=>window.scrollTo(0,0));
    // Open the identity dialog after scrolling down, not just at the top of the page.
    await dock.getByRole('button',{name:'设置'}).click();

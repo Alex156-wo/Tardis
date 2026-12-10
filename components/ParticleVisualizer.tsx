@@ -37,12 +37,15 @@ export default function ParticleVisualizer({analyser,outputAnalyser,isActive,isG
       const r=canvas.getBoundingClientRect();w=Math.max(1,r.width);h=Math.max(1,r.height);
       dpr=Math.max(1,Math.min(window.devicePixelRatio||1,1.75,Math.sqrt(3000000/(w*h))));
       canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
-      const count=Math.max(150,Math.min(small.matches?280:680,Math.round(w*h/2200)));
+      // Preserve the existing near/mid-depth population; extra stars are distant fine dust.
+      const baseCount=Math.max(150,Math.min(small.matches?280:680,Math.round(w*h/2200)));
+      const count=Math.round(baseCount*(small.matches?1.25:1.40));
       while(field.length<count){
-        const depth=Math.pow(Math.random(),1.9),kind=Math.random()<.74?(Math.random()<.7?0:1):(Math.random()<.75?2:3);
+        const depth=field.length<baseCount?Math.pow(Math.random(),1.9):Math.random()*.20,kind=Math.random()<.74?(Math.random()<.7?0:1):(Math.random()<.75?2:3);
         field.push({u:Math.random(),v:Math.random(),depth,phase:Math.random()*TAU,speed:.6+Math.random()*1.1,angle:Math.random()*TAU,kind,size:.75+Math.random()*.5,ox:0,oy:0,vx:0,vy:0});
       }
       field.length=count;
+      canvas.dataset.starCount=String(count);
     };
     const setPointer=(x:number,y:number,kind:string,held:boolean)=>{
       const b=canvas.getBoundingClientRect();pointer.x=x-b.left;pointer.y=y-b.top;

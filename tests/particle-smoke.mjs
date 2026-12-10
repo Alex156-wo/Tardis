@@ -12,6 +12,8 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   const first=await snapshot();let changed=false;
   for(let n=0;n<24&&!changed;n++){await page.waitForTimeout(250);changed=(await snapshot())!==first;}
   assert.ok(changed,name+' '+width+' idle canvas moves');
+  const expected=Math.round(Math.max(150,Math.min(width<768?280:680,Math.round(width*850/2200)))*(width<768?1.25:1.4));
+  assert.equal(Number(await c.getAttribute('data-star-count')),expected,'increased star density');
   const bounds=await c.boundingBox();assert.ok(bounds&&Math.abs(bounds.x)<1&&Math.abs(bounds.y)<1&&Math.abs(bounds.width-width)<2&&Math.abs(bounds.height-850)<3,'canvas must cover viewport');
   const coverage=await c.evaluate(el=>{const ctx=el.getContext('2d'),w=el.width,h=el.height,px=ctx.getImageData(0,0,w,h).data;const counts=[0,0,0,0];for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){if(px[(y*w+x)*4+3]>12)counts[(y>=h/2?2:0)+(x>=w/2?1:0)]++;}return counts;});
   assert.ok(coverage.every(n=>n>10),'stars must be visible in all quadrants');
