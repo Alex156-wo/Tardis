@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual, randomUUID } from 'node:crypto';
 import WebSocket, { WebSocketServer } from 'ws';
 
 const hash=(s:string)=>createHash('sha256').update(s).digest();
@@ -18,6 +18,8 @@ server.on('upgrade',(req,socket,head)=>{
 wss.on('connection',client=>{
   let upstream:WebSocket|undefined,closed=false,authenticated=false,ready=false;
   let phase='auth',audioBytes=0,started=Date.now(),windowAt=Date.now(),windowFrames=0;
+  const providerSend=(event:object)=>{if(upstream?.readyState===WebSocket.OPEN)upstream.send(JSON.stringify({event_id:'event_'+randomUUID(),...event}));};
+  const safeField=(v:unknown)=>((typeof v==='string'||typeof v==='number')&&/^[a-zA-Z0-9_.-]{1,80}$/.test(String(v)))?String(v):'unknown';
   const send=(type:string,extra:object={})=>{
     if(client.readyState===WebSocket.OPEN&&client.bufferedAmount<1024*1024)client.send(JSON.stringify({type,...extra}));
   };
@@ -48,7 +50,7 @@ wss.on('connection',client=>{
       if(!key||!workspace||!/^[a-z0-9-]{1,80}$/i.test(workspace)){fail('QWEN_CONFIG');return;}
       const model=process.env.QWEN_REALTIME_MODEL?.trim()||'qwen3.8-omni-flash-realtime';
       const voice=['Ryan','Mione','Tina'].includes(e.voice)?e.voice:'Tina';
-      const instructions=e.instructions+'\nThe user has answered your call. Greet them in character immediately.';
+      const instructions=e.instructions+'\nThe user has answered your call. When you hear their first words, greet them naturally in character and respond to what they say.';
       upstream=new WebSocket('wss://'+workspace+'.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model='+encodeURIComponent(model),{headers:{Authorization:'Bearer '+key},handshakeTimeout:15000,maxPayload:1024*1024,perMessageDeflate:false});
       setupTimer=setTimeout(()=>fail('QWEN_SETUP_TIMEOUT'),25000);
       upstream.on('open',()=>{phase='session-created';send('relay.progress',{stage:'UPSTREAM_OPEN'});});
@@ -60,18 +62,20 @@ wss.on('connection',client=>{
         let data:any;try{data=JSON.parse(msg.toString());}catch{return;}
         if(data.type==='session.created'){
           phase='session-update';
-          upstream!.send(JSON.stringify({type:'session.update',session:{modalities:['text','audio'],instructions,voice,input_audio_format:'pcm',output_audio_format:'pcm',turn_detection:{type:'server_vad'},input_audio_transcription:{model:'qwen3-asr-flash-realtime'}}}));
+          providerSend({type:'session.update',session:{modalities:['text','audio'],instructions,voice,input_audio_format:'pcm',output_audio_format:'pcm',turn_detection:{type:'server_vad'},input_audio_transcription:{model:'qwen3-asr-flash-realtime'}}});
         }else if(data.type==='session.updated'&&!ready){
           ready=true;phase='ready';clearTimeout(setupTimer);send('relay.ready');
-          upstream!.send(JSON.stringify({type:'response.create'}));
-          console.info('[qwen-ws] session ready');
+          // VAD generates a response only after a real user utterance; no empty-turn response.create.
+          console.info('[qwen-ws] session ready; awaiting user speech');
         }else if(data.type==='error'){
-          const safeCode=typeof data.error?.code==='string'&&/^[a-zA-Z0-9_.-]{1,80}$/.test(data.error.code)?data.error.code:'PROVIDER_EVENT';
-          fail('QWEN_'+safeCode);
+          const code=safeField(data.error?.code??data.code),type=safeField(data.error?.type??data.error_type),param=safeField(data.error?.param);
+          console.warn('[qwen-ws] provider error',phase,'code',code,'type',type,'param',param);
+          fail('QWEN_'+phase.toUpperCase().replace(/-/g,'_')+'_'+code+'_'+type+(param==='unknown'?'':'_'+param));
         }else if(ready&&data.type==='response.audio.delta'&&typeof data.delta==='string'){
           if(client.bufferedAmount>1024*1024){fail('CLIENT_BACKPRESSURE');return;}
           send(data.type,{delta:data.delta,response_id:data.response_id});
         }else if(ready&&['response.audio_transcript.done','conversation.item.input_audio_transcription.completed','input_audio_buffer.speech_started','response.created','response.done'].includes(data.type)){
+          if(data.type==='input_audio_buffer.speech_started'||data.type==='response.created'||data.type==='response.done')console.info('[qwen-ws] event',data.type);
           send(data.type,{transcript:typeof data.transcript==='string'?data.transcript.slice(0,16000):undefined,response_id:data.response_id||data.response?.id});
         }
       });
@@ -81,9 +85,10 @@ wss.on('connection',client=>{
     if(e?.type!=='input_audio_buffer.append'||typeof e.audio!=='string'||e.audio.length>22000||!/^[A-Za-z0-9+/]+={0,2}$/.test(e.audio)){finish(1008,'Unsupported event');return;}
     const now=Date.now();if(now-windowAt>=1000){windowFrames=0;windowAt=now;}if(++windowFrames>40){fail('AUDIO_RATE_LIMIT');return;}
     const bytes=Buffer.from(e.audio,'base64');if(bytes.length%2||bytes.length>16384){finish(1008,'Invalid PCM');return;}
+    if(audioBytes===0)console.info('[qwen-ws] first audio frame received');
     audioBytes+=bytes.length;
     if(audioBytes>8*1024*1024||upstream.bufferedAmount>1024*1024){fail('AUDIO_LIMIT');return;}
-    upstream.send(JSON.stringify({type:'input_audio_buffer.append',audio:e.audio}));
+    providerSend({type:'input_audio_buffer.append',audio:e.audio});
   });
 });
 export default server;
