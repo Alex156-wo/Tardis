@@ -23,6 +23,21 @@ import ParticleVisualizer from './components/ParticleVisualizer';
 import { PixelAvatar, AvatarEditor, AvatarConfig, DEFAULT_AVATAR } from './components/PixelAvatar';
 import { ContactEditor } from './components/ContactEditor';
 import { FishGame } from './components/FishGame';
+import { SnakeGame } from './components/SnakeGame';
+type GameKind = 'fish' | 'snake';
+async function encodeGamePhoto(file: File, maxBase64: number): Promise<string> {
+  if(!file.type.startsWith('image/') || file.size>20*1024*1024)throw Error('Select an image smaller than 20 MB. / 请选择小于20MB的图片。');
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();img.src=url;await img.decode();
+    const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d');if(!ctx)throw Error('Image conversion unavailable.');
+    let size=maxBase64<=45000?512:960;
+    for(let i=0;i<6;i++,size=Math.floor(size*.75)){
+      const scale=Math.min(1,size/Math.max(img.naturalWidth,img.naturalHeight));canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      const data=canvas.toDataURL('image/jpeg',.72).split(',')[1];if(data&&data.length<=maxBase64)return data;
+    }throw Error('Image is too large to transmit. / 图片过大。');
+  }finally{URL.revokeObjectURL(url);}
+}
 import { GiftPanel } from './components/GiftPanel';
 import { GIFT_KEY, createGiftState, readGiftState, scoreOf, addAffinity, sendGift, receiveGift, giftItem, giftContext, pickReturnGift } from './services/gifts.mjs';
 import { createBlob, decode, decodeAudioData } from './services/audioUtils';
@@ -282,16 +297,20 @@ const RecipientSelector = ({ onSelect, onCancel }: { onSelect: (callerId: string
          <button onClick={() => onSelect('river_song')} className="p-4 border border-yellow-500 bg-yellow-900/30 hover:bg-yellow-800/50 rounded flex flex-col items-center hover:scale-105 transition-all col-span-2">
              <span className="text-yellow-300 font-bold">RIVER SONG</span>
          </button>
-       </div>) : <WorldContactChoices onSelect={onSelect}/>}
-       <button onClick={onCancel} className="mt-8 text-red-400 hover:text-red-200 uppercase tracking-widest text-sm hover:underline">Cancel Transmission</button>
+       </div>) : <WorldContactChoices onSelect={onSelect}/>}</>}
+       <button onClick={onCancel} className="mt-4 text-red-400 hover:text-red-200 uppercase tracking-widest text-sm hover:underline">Cancel Transmission</button>
     </div>
   );
 };
 
-const GamePartnerSelector = ({ onSelect, onCancel }: { onSelect: (callerId: string) => void, onCancel: () => void }) => {
+const GamePartnerSelector = ({ onSelect, onCancel, game, onGameChange, connected, onSolo, provider }: { onSelect: (callerId: string) => void; onCancel: () => void; game:GameKind; onGameChange:(g:GameKind)=>void; connected:boolean; onSolo:()=>void; provider:VoiceProvider }) => {
   return (
-    <div className="absolute inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-6 animate-fade-in">
-       <h3 className="text-xl font-['Audiowide'] text-cyan-400 mb-6 tracking-widest">SELECT GAME PARTNER:</h3>
+    <div role="dialog" aria-label="Mini games" className="fixed inset-0 bg-black/95 flex flex-col items-center justify-center p-4 animate-fade-in" style={{zIndex:99,overflowY:"auto"}}>
+       <h3 className="text-lg font-['Audiowide'] text-cyan-400 mb-3 tracking-widest">MINI GAMES / 小游戏</h3>
+       <div className="flex gap-3 mb-3"><button aria-pressed={game==="fish"} onClick={()=>onGameChange("fish")} className={"border rounded p-3 "+(game==="fish"?"border-cyan-300 bg-cyan-900":"border-slate-600")}>🐟 Big Fish / 大鱼吃小鱼</button><button aria-pressed={game==="snake"} onClick={()=>onGameChange("snake")} className={"border rounded p-3 "+(game==="snake"?"border-cyan-300 bg-cyan-900":"border-slate-600")}>🐍 Snake / 贪吃蛇</button></div>
+       {provider==="qwen"&&<p className="text-xs text-amber-200 text-center mb-3">千问支持边通话边玩；自动游戏解说尚未适配。</p>}
+       <button onClick={onSolo} className="border border-cyan-500 text-cyan-200 rounded p-3 mb-3">{connected?"Play with current caller / 与当前角色一起玩":"Play solo / 单人游戏"}</button>
+       {!connected&&<><h4 className="text-cyan-300 mb-2">SELECT GAME PARTNER:</h4>
        {IS_DOCTOR_WORLD ? (<div className="grid grid-cols-2 gap-4 w-full max-w-sm">
          <button onClick={() => onSelect('doctor')} className="p-4 border border-cyan-500 bg-cyan-900/30 hover:bg-cyan-800/50 rounded flex flex-col items-center hover:scale-105 transition-all">
              <span className="text-cyan-300 font-bold">THE DOCTOR</span>
@@ -461,6 +480,8 @@ const App: React.FC = () => {
   const [showRecipientModal, setShowRecipientModal] = useState(false);
   const [showGameSelector, setShowGameSelector] = useState(false);
   const [isGameActive, setIsGameActive] = useState(false);
+  const [gameKind,setGameKind]=useState<GameKind>('fish');
+  const gameEventAt=useRef(0);
   
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   const [receivedPhotoData, setReceivedPhotoData] = useState<{description: string} | null>(null);
@@ -693,7 +714,7 @@ const App: React.FC = () => {
   }, [customContacts, hydrateCallerForConversation]);
 
   useEffect(() => {
-    if (appState === AppState.IDLE && !giftPanelOpen && !showAvatarEditor && !editingContactId && !showGameSelector && !showRecipientModal) {
+    if (appState === AppState.IDLE && !giftPanelOpen && !showAvatarEditor && !editingContactId && !showGameSelector && !isGameActive && !showRecipientModal) {
       const randomTime = Math.random() * 60000 + 30000; 
       const timeout = setTimeout(() => {
         prepareRandomCaller();
@@ -701,7 +722,7 @@ const App: React.FC = () => {
       }, randomTime);
       return () => clearTimeout(timeout);
     }
-  }, [appState, prepareRandomCaller, giftPanelOpen, showAvatarEditor, editingContactId, showGameSelector, showRecipientModal]);
+  }, [appState, prepareRandomCaller, giftPanelOpen, showAvatarEditor, editingContactId, showGameSelector, isGameActive, showRecipientModal]);
 
   const toggleMute=()=>{const next=!mutedRef.current;mutedRef.current=next;streamRef.current?.getAudioTracks().forEach(t=>{t.enabled=!next;});setMuted(next);};
   const stopAudio = useCallback(() => {
@@ -982,13 +1003,23 @@ const App: React.FC = () => {
   };
 
   const handleAnswerCall = () => { startConversation(); };
-  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (voiceProvider !== 'gemini') { event.target.value = ''; setConnectionError('Image calls currently require Gemini. / 图片通话暂仅支持 Gemini。'); return; }
-     if (event.target.files && event.target.files[0]) {
-         const reader = new FileReader();
-         reader.onloadend = () => { setPendingPhoto((reader.result as string).split(',')[1]); setShowRecipientModal(true); };
-         reader.readAsDataURL(event.target.files[0]);
-     }
+  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file=event.target.files?.[0];event.target.value='';if(!file)return;
+    const connected=appState===AppState.CONNECTED;
+    if(voiceProvider==='qwen'||(!connected&&voiceProvider!=='gemini')){setConnectionError('Image sharing: Gemini, or an active OpenAI call. / 图片支持 Gemini 或已接通的 OpenAI；千问暂未适配。');return;}
+    if(appState===AppState.CONNECTING)return;
+    const epoch=callEpochRef.current;
+    try{
+      const data=await encodeGamePhoto(file,voiceProvider==='openai'?45000:240000);
+      if(epoch!==callEpochRef.current)return;
+      if(connected){
+        const session=sessionRef.current;
+        if(!session)throw Error('Voice link not ready. / 通话尚未就绪。');
+        if(voiceProvider==='gemini'){session.sendRealtimeInput({video:{mimeType:'image/jpeg',data}});session.sendRealtimeInput({text:'The user has just shared a photo during this call. React to the actual image naturally in character.'});}
+        else if(!session.sendRealtimeInput({image:data,text:'The user shares this image during the call. React in character.'}))throw Error('Wait until the character finishes speaking, then resend. / 请等角色说完后重发图片。');
+        setLiveTranscript(prev=>[...prev.slice(-8),{role:'user',text:'[Photo shared / 已分享图片]'}]);
+      }else{setPendingPhoto(data);setShowRecipientModal(true);}
+    }catch(e){setConnectionError(e instanceof Error?e.message:'Image sharing failed.');}
   };
   const handlePhotoRecipientSelect = (callerId: string) => {
       setShowRecipientModal(false);
@@ -998,17 +1029,20 @@ const App: React.FC = () => {
   };
 
   const handleGamePartnerSelect = (callerId: string) => {
-      if (voiceProvider === 'qwen') { setShowGameSelector(false); setConnectionError('Qwen game commentary is not supported yet. / 千问暂不支持游戏语音解说。'); return; }
       setShowGameSelector(false);
+      gameEventAt.current=0;
       callContact(callerId, true); 
   };
 
   const handleGameEvent = (eventText: string) => {
-      if (sessionRef.current) {
-          sessionRef.current.sendRealtimeInput({ text: `[GAME EVENT]: ${eventText}` });
+      if(appState!==AppState.CONNECTED||!sessionRef.current)return;
+      const important=/starting|level|game over|milestone|won|retry/i.test(eventText);
+      const now=Date.now();
+      if(voiceProvider!=='qwen'&&(important||now-gameEventAt.current>12000)){
+        try{sessionRef.current.sendRealtimeInput({text:`[GAME EVENT: ${gameKind}] ${eventText} Respond briefly in character, without interrupting unnecessarily.`});gameEventAt.current=now;}catch{}
       }
 
-      if (eventText.includes("leveled up")) {
+      if (eventText.includes("leveled up") || eventText.includes("Snake milestone")) {
           const id = currentCallerIdRef.current;
           if (WORLD.gameAffinityIds.includes(id)) {
              transactGift(state=>({ok:true,state:addAffinity(state,id,1)}));
@@ -1133,12 +1167,12 @@ const App: React.FC = () => {
       <div className="absolute inset-0 z-50 crt-overlay h-full w-full pointer-events-none"></div>
       <div className="tardis-blue-background" aria-hidden="true"></div>
       <div className={appState!==AppState.IDLE?"cosmic-layer cosmic-layer-active":"cosmic-layer"} aria-hidden="true"><ParticleVisualizer analyser={analyserRef.current} outputAnalyser={outputAnalyserRef.current} isActive={appState===AppState.CONNECTED} isGlitching={isGlitching}/></div>
-      {IS_DOCTOR_WORLD && <GhostTardis mobileVisible={appState===AppState.IDLE&&!giftPanelOpen&&!showAvatarEditor&&!editingContactId&&!showGameSelector&&!showRecipientModal&&!receivedPhotoData&&!permissionError&&!apiKeyError&&!connectionError} />}
+      {IS_DOCTOR_WORLD && <GhostTardis mobileVisible={appState===AppState.IDLE&&!giftPanelOpen&&!showAvatarEditor&&!editingContactId&&!showGameSelector&&!isGameActive&&!showRecipientModal&&!receivedPhotoData&&!permissionError&&!apiKeyError&&!connectionError} />}
       {appState === AppState.IDLE && <div className="desktop-engine-control" style={{position:'relative',zIndex:40,flexShrink:0,padding:'4px 8px',background:'#101827',color:'#a5f3fc',fontSize:'12px'}}>
         <label>VOICE ENGINE / 语音引擎 <select aria-label="Voice engine" value={voiceProvider} onChange={e => changeVoiceProvider(e.target.value as VoiceProvider)} style={{background:'#172554',color:'#fff',border:'1px solid #155e75',padding:'5px',borderRadius:'5px'}}>
           {VOICE_PROVIDERS.map(p => <option value={p.id} key={p.id}>{p.label}</option>)}
         </select></label>
-        {voiceProvider !== 'gemini' && <span style={{marginLeft:'8px'}}>Voice preview · 图片暂不支持</span>}
+        {voiceProvider === 'qwen' && <span style={{marginLeft:'8px'}}>Voice preview · 图片及自动解说暂不支持</span>}{voiceProvider==='openai'&&<span style={{marginLeft:'8px'}}>Voice preview · 通话中可分享图片（待实测）</span>}
       </div>}
       <aside className="fan-project-notice desktop-fan-notice" style={{position:'relative',zIndex:40,flexShrink:0,width:'100%',textAlign:'center',padding:'6px 12px',fontSize:'11px',lineHeight:1.4,color:'#cbd5e1',background:'#101827'}}>{WORLD.notice}</aside>
       
@@ -1154,13 +1188,8 @@ const App: React.FC = () => {
         />
       )}
 
-      {showGameSelector && <GamePartnerSelector onSelect={handleGamePartnerSelect} onCancel={() => setShowGameSelector(false)} />}
-      {isGameActive && (
-          <FishGame 
-             onGameEvent={handleGameEvent} 
-             onClose={() => { setIsGameActive(false); handleEndCall(); }}
-          />
-      )}
+      {showGameSelector && <GamePartnerSelector game={gameKind} onGameChange={setGameKind} provider={voiceProvider} connected={appState===AppState.CONNECTED} onSolo={()=>{setShowGameSelector(false);gameEventAt.current=0;setIsGameActive(true);}} onSelect={handleGamePartnerSelect} onCancel={() => setShowGameSelector(false)} />}
+      {isGameActive && (gameKind==='fish' ? <FishGame onGameEvent={handleGameEvent} onClose={()=>setIsGameActive(false)}/> : <SnakeGame onGameEvent={handleGameEvent} onClose={()=>setIsGameActive(false)}/> )}
 
       {editingContactId && (
         <ContactEditor 
@@ -1245,6 +1274,7 @@ const App: React.FC = () => {
           {captionsVisible&&<div className="mobile-captions" aria-label="Live captions">
             {liveTranscript.length===0?<p className="mobile-caption-placeholder">Live captions appear when the selected voice service returns transcription.</p>:liveTranscript.slice(-5).map((item,index)=><p key={item.role+'-'+index} className={item.role==='model'?'from-character':'from-user'}><span>{item.role==='model'?caller.name:'You'}:</span> {item.text}</p>)}
           </div>}
+          {appState===AppState.CONNECTED&&<div style={{display:'flex',justifyContent:'center',gap:8,margin:'8px 0'}}><button className="mobile-settings-button" disabled={voiceProvider==='qwen'} onClick={()=>fileInputRef.current?.click()}>📷 {voiceProvider==='qwen'?'图片暂不支持':'分享图片'}</button><button className="mobile-settings-button" onClick={()=>setShowGameSelector(true)}>🎮 小游戏</button></div>}
           <div className="mobile-call-control-dock">
             <button aria-label="Mute microphone" aria-pressed={muted} disabled={appState!==AppState.CONNECTED} onClick={toggleMute}>{muted?'🔇':'🎙'}<span>{muted?'取消静音':'静音'}</span></button>
             <button aria-label="Gift" className="gift" disabled={appState!==AppState.CONNECTED} onClick={openGiftPanel}>🎁<span>礼物</span></button>
@@ -1320,6 +1350,7 @@ const App: React.FC = () => {
 
         {appState===AppState.IDLE&&<div className="mobile-quick-actions">
           <button onClick={openGiftPanel}>🎁 <span>Gift Locker · 礼物舱</span></button>
+          <button onClick={()=>setShowGameSelector(true)}>🎮 <span>Mini Games · 小游戏</span></button>
           <button onClick={()=>setShowAvatarEditor(true)}>✦ <span>{userApiKey?'Identity Matrix':'Set Access · 配置口令'}</span></button>
         </div>}
         <div className="mobile-tab-panel">
@@ -1487,6 +1518,7 @@ const App: React.FC = () => {
                   <div className="flex justify-center gap-4 mt-5">
                     <button onClick={handleEndCall} className="px-6 py-3 rounded-xl bg-red-900/80 border border-red-400 text-red-100 hover:bg-red-800 font-['Audiowide'] tracking-widest">SEVER LINK</button>
                     <button onClick={() => fileInputRef.current?.click()} className="px-4 py-3 rounded-xl border border-cyan-400/60 text-cyan-100 hover:bg-cyan-900/40 font-['Audiowide'] tracking-widest text-xs">SEND IMAGE</button>
+                    {appState===AppState.CONNECTED&&<button onClick={()=>setShowGameSelector(true)} className="px-4 py-3 rounded-xl border border-green-500/60 text-green-200 text-xs">🎮 MINI GAME</button>}
                     {appState===AppState.CONNECTED&&<button onClick={openGiftPanel} className="px-4 py-3 rounded-xl border border-amber-500/60 text-amber-200 text-xs">🎁 GIFT</button>}
                   </div>
                 </div>
