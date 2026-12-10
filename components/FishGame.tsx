@@ -38,6 +38,7 @@ export const FishGame: React.FC<FishGameProps> = ({ onGameEvent, onClose }) => {
   const playerRef = useRef({ x: 0, y: 0, level: 0, exp: 0 });
   const enemiesRef = useRef<Fish[]>([]);
   const frameRef = useRef<number>(0);
+  const eventRef = useRef(onGameEvent); eventRef.current = onGameEvent;
   const lastSpawnRef = useRef<number>(0);
 
   useEffect(() => {
@@ -137,19 +138,19 @@ export const FishGame: React.FC<FishGameProps> = ({ onGameEvent, onClose }) => {
                 enemiesRef.current.splice(index, 1);
                 p.exp += (e.level + 1) * 10;
                 setScore(s => s + (e.level + 1) * 100);
-                onGameEvent(`I just ate a ${LEVELS[e.level].name}! Tasty.`);
+                eventRef.current(`I just ate a ${LEVELS[e.level].name}! Tasty.`);
                 
                 // Level Up Check
                 if (p.exp > (p.level + 1) * 50 && p.level < 6) {
                     p.level++;
                     p.exp = 0;
                     setPlayerLevel(p.level);
-                    onGameEvent(`I leveled up! I am now a Level ${p.level + 1} ${LEVELS[p.level].name}!`);
+                    eventRef.current(`I leveled up! I am now a Level ${p.level + 1} ${LEVELS[p.level].name}!`);
                 }
             } else {
                 // DIE
                 setGameOver(true);
-                onGameEvent(`I just got eaten by a ${LEVELS[e.level].name}! Game Over.`);
+                eventRef.current(`I just got eaten by a ${LEVELS[e.level].name}! Game Over.`);
             }
         }
       });
@@ -166,22 +167,23 @@ export const FishGame: React.FC<FishGameProps> = ({ onGameEvent, onClose }) => {
     return () => cancelAnimationFrame(frameRef.current);
   }, [gameStarted, gameOver]);
 
-  const handleMouseMove = (e: React.MouseEvent) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current || gameOver) return;
     const rect = canvasRef.current.getBoundingClientRect();
-    playerRef.current.x = e.clientX - rect.left;
-    playerRef.current.y = e.clientY - rect.top;
+    playerRef.current.x = Math.max(0,Math.min(canvasRef.current.width,(e.clientX - rect.left)*canvasRef.current.width/rect.width));
+    playerRef.current.y = Math.max(0,Math.min(canvasRef.current.height,(e.clientY - rect.top)*canvasRef.current.height/rect.height));
   };
 
   return (
-    <div className="absolute inset-0 z-50 bg-black/90 flex items-center justify-center animate-fade-in">
-        <div className="relative border-4 border-cyan-500 rounded-lg overflow-hidden bg-gray-900 cursor-none">
+    <div role="dialog" aria-label="Fish game" className="fixed inset-0 bg-black/95 flex items-center justify-center animate-fade-in" style={{zIndex:100,padding:8}}>
+        <div className="relative border-2 border-cyan-500 rounded-lg overflow-hidden bg-gray-900" style={{width:"min(96vw, 124dvh, 800px)"}}>
             <canvas
                 ref={canvasRef}
                 width={800}
                 height={600}
-                onMouseMove={handleMouseMove}
-                className="block"
+                onPointerMove={handlePointerMove}
+                onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);handlePointerMove(e);}}
+                className="block w-full h-auto" style={{touchAction:"none"}}
             />
             
             {/* HUD */}
@@ -189,13 +191,14 @@ export const FishGame: React.FC<FishGameProps> = ({ onGameEvent, onClose }) => {
                 SCORE: {score} | LEVEL: {playerLevel + 1} ({LEVELS[playerLevel].name})
             </div>
 
+            {gameStarted && !gameOver && <button onClick={onClose} className="absolute top-2 right-2 bg-black/70 border border-cyan-400 rounded px-2 py-1 text-xs text-cyan-200">Exit / 退出</button>}
             {/* START SCREEN */}
             {!gameStarted && !gameOver && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
-                    <h2 className="text-4xl font-['Audiowide'] text-cyan-400 mb-4">BIG FISH EAT SMALL</h2>
-                    <p className="text-cyan-200 mb-8 max-w-md text-center">Move your mouse to swim. Eat smaller fish (Green/Blue). Avoid bigger fish.</p>
+                    <h2 className="text-xl sm:text-4xl font-['Audiowide'] text-cyan-400 mb-2">BIG FISH EAT SMALL</h2>
+                    <p className="text-cyan-200 text-xs sm:text-base mb-3 max-w-md text-center px-3">Drag or move your pointer to swim. Eat smaller fish, avoid larger ones. / 手指滑动游动，吃小鱼，躲大鱼。</p>
                     <button 
-                        onClick={() => { setGameStarted(true); onGameEvent("I am starting the game now! Wish me luck."); }}
+                        onClick={() => { setGameStarted(true); eventRef.current("I am starting the game now! Wish me luck."); }}
                         className="px-8 py-3 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded shadow-[0_0_20px_rgba(34,211,238,0.5)]"
                     >
                         START SWIMMING
@@ -207,8 +210,8 @@ export const FishGame: React.FC<FishGameProps> = ({ onGameEvent, onClose }) => {
             {/* GAME OVER SCREEN */}
             {gameOver && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-red-900/80">
-                    <h2 className="text-5xl font-['Audiowide'] text-white mb-4">GAME OVER</h2>
-                    <p className="text-xl text-white mb-6">Final Score: {score}</p>
+                    <h2 className="text-2xl sm:text-5xl font-['Audiowide'] text-white mb-2">GAME OVER</h2>
+                    <p className="text-base sm:text-xl text-white mb-3">Final Score: {score}</p>
                     <div className="flex gap-4">
                         <button 
                             onClick={() => { 
@@ -217,7 +220,7 @@ export const FishGame: React.FC<FishGameProps> = ({ onGameEvent, onClose }) => {
                                 setPlayerLevel(0); 
                                 playerRef.current = { x: 400, y: 300, level: 0, exp: 0 }; 
                                 enemiesRef.current = []; 
-                                onGameEvent("I am retrying the game! One more time!");
+                                eventRef.current("I am retrying the game! One more time!");
                             }}
                             className="px-6 py-2 bg-white text-red-900 font-bold rounded hover:scale-105 transition-all"
                         >
