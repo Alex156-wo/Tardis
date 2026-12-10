@@ -6,7 +6,8 @@
   "git": {
     "deploymentEnabled": {
       "feature/gift-inventory": false,
-      "framework-kit": false
+      "framework-kit": false,
+      "feature/mobile-glass": false
     }
   }
 }

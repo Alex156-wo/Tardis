@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>TARDIS Talk</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -598,6 +598,59 @@
         @media (prefers-reduced-motion: reduce) {
           .mobile-incoming-screen { animation: none; }
         }
+      }
+
+    
+      /* Mobile-first glass layer. Desktop layout is unchanged. */
+      .mobile-world-heading,.mobile-quick-actions,.mobile-fan-notice {display:none;}
+      @media(max-width:767px){
+        :root{--mobile-dock-height:82px}
+        .tardis-app-shell{transform:none!important;filter:none!important;background:radial-gradient(ellipse at 50% 19%,#102b4a 0%,#050e1d 45%,#01050c 85%)!important;}
+        .desktop-engine-control,.desktop-fan-notice{display:none!important}
+        .tardis-main-frame{min-height:0!important;gap:.85rem;padding:calc(3.5rem + env(safe-area-inset-top)) 12px calc(6rem + env(safe-area-inset-bottom))!important}
+        .mobile-status-bar{background:rgba(3,12,26,.64);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+        .mobile-world-heading{display:block;text-align:center;width:100%;padding-top:10px;color:#b8daee}
+        .mobile-world-heading h1{font-family:Audiowide,cursive;color:#9ce9ff;font-size:clamp(24px,7.8vw,37px);letter-spacing:.12em;text-shadow:0 0 22px #36c5ff88;line-height:1.25}
+        .mobile-world-heading p{font-size:10px;letter-spacing:.08em;line-height:1.6}
+        .mobile-world-kicker{opacity:.65;letter-spacing:.17em!important}
+        .tardis-rotor{width:min(69vw,17rem)!important;height:min(69vw,17rem)!important}
+        .mobile-contact-card,.mobile-tab-panel,.mobile-directory-row,.mobile-settings-button,.mobile-anchor-grid button{background:linear-gradient(145deg,rgba(26,65,102,.28),rgba(8,19,37,.56));border-color:#54c9f23b;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+        .mobile-quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+        .mobile-quick-actions button{min-width:0;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #75cbff38;border-radius:14px;background:rgba(19,46,75,.45);font-size:11px;color:#d1edff;padding:8px;overflow-wrap:anywhere}
+        .mobile-quick-actions button:first-child{border-color:#eab96b5c;color:#ffe1a8}
+        .mobile-fan-notice{display:block;color:#a8bad0;font-size:10px;line-height:1.6;text-align:center;padding:4px 8px}
+        .mobile-engine-label{display:block;color:#a5f3fc;font-size:12px;margin-bottom:12px}
+        .mobile-engine-label select,.mobile-tab-panel input{font-size:16px!important}
+        .mobile-engine-label select{display:block;width:100%;min-height:46px;margin-top:6px;background:#0c2138;color:#d5efff;border:1px solid #326887;border-radius:12px;padding:6px}
+        .mobile-bottom-dock{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;background:linear-gradient(180deg,rgba(5,21,41,.35),rgba(3,13,28,.84));-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);padding:8px max(10px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+        .mobile-bottom-dock button{min-width:0;min-height:49px;border-radius:15px;background:#19395655}
+        .mobile-bottom-dock button span{font-size:10px}
+        .mobile-glass-screen{isolation:isolate;background:radial-gradient(ellipse at 50% 20%,#12375bcc,#050e1de8 55%,#02050cef);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);animation:none;padding-left:14px;padding-right:14px}
+        .mobile-glass-screen:before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 25% 25%,#37b9fc28,transparent 37%),radial-gradient(circle at 80% 75%,#6864d922,transparent 35%);animation:mobile-aurora 12s ease-in-out infinite alternate}
+        @keyframes mobile-aurora{from{opacity:.45;transform:scale(.98)}to{opacity:1;transform:scale(1.04)}}
+        .mobile-active-call-screen{padding-bottom:calc(9.5rem + env(safe-area-inset-bottom));}
+        .mobile-call-avatar{box-shadow:0 0 32px #29bcf444,inset 0 0 30px #a0dcff22;background:linear-gradient(145deg,#143d5d77,#08172999);animation:mobile-halo 4s ease-in-out infinite}
+        @keyframes mobile-halo{50%{box-shadow:0 0 48px #29bcf477,inset 0 0 35px #a0dcff33}}
+        .mobile-call-timer{font-variant-numeric:tabular-nums;color:#bfe9fa;font-size:13px;letter-spacing:.12em}
+        .mobile-crisis-panel,.mobile-current-location,.mobile-captions{background:rgba(9,30,54,.42);border-color:#69cfff3b;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+        .mobile-captions{min-height:84px;max-height:29dvh;flex-shrink:0;overflow-wrap:anywhere}
+        .mobile-caption-toolbar button{min-height:44px}
+        .mobile-call-control-dock{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:9px 14px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#061b32bb,#020b19ed);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+        .mobile-call-control-dock button{min-width:0;min-height:48px;background:#16334f88;border-color:#8bcfff38;font-size:18px}
+        .mobile-call-control-dock button span{font-size:11px}
+        .mobile-call-control-dock button:disabled{opacity:.45}
+        .mobile-call-control-dock button[aria-pressed=true]{border-color:#7ee9ff99}
+        .mobile-call-control-dock .gift{color:#ffe0a1;border-color:#eebd725e;background:#61441b44}
+        .mobile-call-control-dock .hangup{grid-column:1/-1;flex-direction:row;gap:10px;min-height:48px;background:linear-gradient(135deg,#982d43d9,#631c34e6);border-color:#ff9f9f55}
+        .mobile-call-control-dock .hangup svg{width:20px;height:20px}
+        .gift-modal-shell{align-items:flex-end!important;padding:0!important;background:#02071277!important;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
+        .gift-modal-card{max-height:calc(100dvh - max(12px,env(safe-area-inset-top)))!important;border-radius:24px 24px 0 0!important;background:linear-gradient(155deg,#0b2138f5,#06101eec)!important;padding-bottom:env(safe-area-inset-bottom);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+        .gift-modal-header{background:#0c2339eb!important;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+        .gift-modal-card button{min-height:44px}
+        .gift-modal-card select{font-size:16px;min-height:44px}
+        .gift-modal-card article{min-width:0;overflow-wrap:anywhere;background-color:#132b4355}
+        .gift-modal-card header h2{font-size:15px;line-height:1.35}
+        @media(prefers-reduced-motion:reduce){.mobile-glass-screen:before,.mobile-call-avatar,.mobile-incoming-pulse,.mobile-waveform span{animation:none!important}}
       }
 
     </style>

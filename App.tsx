@@ -466,7 +466,11 @@ const App: React.FC = () => {
   const [mobileTab, setMobileTab] = useState<'contacts' | 'events' | 'memory' | 'settings'>('contacts');
   const [contactSearch, setContactSearch] = useState('');
   const [favoriteContacts, setFavoriteContacts] = useState<string[]>([]);
-  const [captionMode, setCaptionMode] = useState<'original' | 'translation' | 'bilingual'>('original');
+  const [captionsVisible,setCaptionsVisible]=useState(true);
+  const [muted,setMuted]=useState(false);
+  const mutedRef=useRef(false);
+  const [callSeconds,setCallSeconds]=useState(0);
+  useEffect(()=>{if(appState!==AppState.CONNECTED){setCallSeconds(0);return;}const start=Date.now();const timer=window.setInterval(()=>setCallSeconds(Math.floor((Date.now()-start)/1000)),1000);return()=>window.clearInterval(timer);},[appState]);
   const [liveTranscript, setLiveTranscript] = useState<HistoryItem[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -680,7 +684,9 @@ const App: React.FC = () => {
     }
   }, [appState, prepareRandomCaller, giftPanelOpen]);
 
+  const toggleMute=()=>{const next=!mutedRef.current;mutedRef.current=next;streamRef.current?.getAudioTracks().forEach(t=>{t.enabled=!next;});setMuted(next);};
   const stopAudio = useCallback(() => {
+    mutedRef.current=false;setMuted(false);
     if (cleanupInProgressRef.current) return;
     cleanupInProgressRef.current = true;
     callEpochRef.current += 1;
@@ -738,6 +744,7 @@ const App: React.FC = () => {
     const epoch = ++callEpochRef.current;
     setConnectionError('');
     try {
+      mutedRef.current=false;setMuted(false);setCaptionsVisible(true);
       setAppState(AppState.CONNECTING);
       setPermissionError(false);
       setLiveTranscript([]);
@@ -849,10 +856,10 @@ const App: React.FC = () => {
             }, 200);
 
             scriptProcessor.onaudioprocess = (e) => {
-              if (cleanupInProgressRef.current || epoch !== callEpochRef.current) return;
+              if (cleanupInProgressRef.current || epoch !== callEpochRef.current || mutedRef.current) return;
               const inputData = e.inputBuffer.getChannelData(0);
               sessionPromise.then((session) => {
-                 if (epoch === callEpochRef.current) session.sendRealtimeInput({ audio: createBlob(inputData) });
+                 if (epoch === callEpochRef.current && !mutedRef.current) session.sendRealtimeInput({ audio: createBlob(inputData) });
               }).catch(() => {});
             };
             
@@ -1098,13 +1105,13 @@ const App: React.FC = () => {
       <div className="absolute inset-0 z-50 crt-overlay h-full w-full pointer-events-none"></div>
       <div className="absolute inset-0 z-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-900/40 via-black to-black"></div>
       {IS_DOCTOR_WORLD && <GhostTardis />}
-      {appState === AppState.IDLE && <div style={{position:'relative',zIndex:40,flexShrink:0,padding:'4px 8px',background:'#101827',color:'#a5f3fc',fontSize:'12px'}}>
+      {appState === AppState.IDLE && <div className="desktop-engine-control" style={{position:'relative',zIndex:40,flexShrink:0,padding:'4px 8px',background:'#101827',color:'#a5f3fc',fontSize:'12px'}}>
         <label>VOICE ENGINE / 语音引擎 <select aria-label="Voice engine" value={voiceProvider} onChange={e => changeVoiceProvider(e.target.value as VoiceProvider)} style={{background:'#172554',color:'#fff',border:'1px solid #155e75',padding:'5px',borderRadius:'5px'}}>
           {VOICE_PROVIDERS.map(p => <option value={p.id} key={p.id}>{p.label}</option>)}
         </select></label>
         {voiceProvider !== 'gemini' && <span style={{marginLeft:'8px'}}>Voice preview · 图片暂不支持</span>}
       </div>}
-      <aside className="fan-project-notice" style={{position:'relative',zIndex:40,flexShrink:0,width:'100%',textAlign:'center',padding:'6px 12px',fontSize:'11px',lineHeight:1.4,color:'#cbd5e1',background:'#101827'}}>{WORLD.notice}</aside>
+      <aside className="fan-project-notice desktop-fan-notice" style={{position:'relative',zIndex:40,flexShrink:0,width:'100%',textAlign:'center',padding:'6px 12px',fontSize:'11px',lineHeight:1.4,color:'#cbd5e1',background:'#101827'}}>{WORLD.notice}</aside>
       
       {giftPanelOpen&&<GiftPanel state={giftState} contacts={giftContacts} initialRecipient={giftRecipient} lockedRecipient={appState===AppState.CONNECTED?caller.id:undefined} feedback={giftFeedback} onSend={handleSendGift} onReceiveTest={import.meta.env.DEV?handleTestReceive:undefined} onClose={()=>setGiftPanelOpen(false)}/>}
       {!giftPanelOpen&&giftFeedback&&<div role="status" style={{position:'fixed',bottom:90,left:12,right:12,zIndex:90,maxWidth:440,margin:'auto'}} className="rounded-xl bg-slate-950 border border-cyan-700 p-3 text-sm text-cyan-100 shadow-xl"><span>{giftFeedback}</span><div className="flex justify-end gap-3 mt-2"><button className="text-xs text-cyan-300" onClick={openGiftPanel}>查看库存</button><button className="text-xs text-slate-400" onClick={()=>setGiftFeedback('')}>关闭</button></div></div>}
@@ -1171,7 +1178,7 @@ const App: React.FC = () => {
       </div>
 
       {appState === AppState.INCOMING_CALL && (
-        <div className="mobile-incoming-screen" onTouchStart={handleSwipeStart} onTouchEnd={handleSwipeEnd}>
+        <div className="mobile-incoming-screen mobile-glass-screen" onTouchStart={handleSwipeStart} onTouchEnd={handleSwipeEnd}>
           <div className="mobile-incoming-pulse"></div>
           <p className="mobile-eyebrow">Incoming Transmission</p>
           <div className="mobile-call-avatar mobile-call-avatar-red">{caller.name.slice(0, 1)}</div>
@@ -1191,43 +1198,35 @@ const App: React.FC = () => {
       )}
 
       {(appState === AppState.CONNECTED || appState === AppState.CONNECTING) && (
-        <div className="mobile-active-call-screen">
+        <div className="mobile-active-call-screen mobile-glass-screen">
           <p className="mobile-eyebrow">{appState === AppState.CONNECTING ? 'Materializing Audio Channel' : 'Voice Link Established'}</p>
           <div className="mobile-call-avatar">{caller.name.slice(0, 1)}</div>
           <h2>{caller.name}</h2>
           <p className="mobile-identity-line">{callerStatus()}</p>
+          <p className="mobile-call-timer">{appState===AppState.CONNECTED?String(Math.floor(callSeconds/60)).padStart(2,'0')+':'+String(callSeconds%60).padStart(2,'0'):'Connecting…'}</p>
           <div className="mobile-waveform"><span></span><span></span><span></span><span></span><span></span></div>
           <div className="mobile-crisis-panel">
             <span>Current Crisis</span>
             <strong>{currentCrisis}</strong>
-            <small>Current Language: French B2 / English Practice</small>
+            <small>{IS_DOCTOR_WORLD?'English voice link':(WORLD.language||'English')+' voice link'}</small>
           </div>
           <div className="mobile-caption-toolbar">
-            {(['original', 'translation', 'bilingual'] as const).map(mode => (
-              <button key={mode} onClick={() => setCaptionMode(mode)} className={captionMode === mode ? 'active' : ''}>{mode}</button>
-            ))}
+            <button aria-pressed={captionsVisible} onClick={()=>setCaptionsVisible(v=>!v)} className={captionsVisible?'active':''}>{captionsVisible?'字幕开启 · Captions':'字幕关闭 · Captions'}</button>
           </div>
-          <div className="mobile-captions">
-            {liveTranscript.length === 0 ? (
-              <p className="mobile-caption-placeholder">Subtitles will appear when Gemini returns transcription data. Keep speaking naturally.</p>
-            ) : liveTranscript.slice(-5).map((item, index) => (
-              <p key={`${item.role}-${index}`} className={item.role === 'model' ? 'from-character' : 'from-user'}>
-                <span>{item.role === 'model' ? caller.name : 'You'}:</span> {item.text}
-                {captionMode !== 'original' && <em>{captionMode === 'translation' ? 'Translation channel standby.' : ' / Translation channel standby.'}</em>}
-              </p>
-            ))}
-          </div>
+          {captionsVisible&&<div className="mobile-captions" aria-label="Live captions">
+            {liveTranscript.length===0?<p className="mobile-caption-placeholder">Live captions appear when the selected voice service returns transcription.</p>:liveTranscript.slice(-5).map((item,index)=><p key={item.role+'-'+index} className={item.role==='model'?'from-character':'from-user'}><span>{item.role==='model'?caller.name:'You'}:</span> {item.text}</p>)}
+          </div>}
           <div className="mobile-call-control-dock">
-            <button>🎤<span>Mute</span></button>
-            <button onClick={() => setCaptionMode(captionMode === 'original' ? 'bilingual' : 'original')}>📝<span>Caption</span></button>
-            <button onClick={() => fileInputRef.current?.click()}>📷<span>Image</span></button>
-            {appState===AppState.CONNECTED&&<button onClick={openGiftPanel}>🎁<span>Gift</span></button>}
-            <button className="hangup" onClick={handleEndCall}>📞<span>End</span></button>
+            <button aria-label="Mute microphone" aria-pressed={muted} disabled={appState!==AppState.CONNECTED} onClick={toggleMute}>{muted?'🔇':'🎙'}<span>{muted?'取消静音':'静音'}</span></button>
+            <button aria-label="Gift" className="gift" disabled={appState!==AppState.CONNECTED} onClick={openGiftPanel}>🎁<span>礼物</span></button>
+            <button aria-label="Toggle captions" aria-pressed={captionsVisible} onClick={()=>setCaptionsVisible(v=>!v)}>▤<span>字幕</span></button>
+            <button className="hangup" aria-label="End call" onClick={handleEndCall}><PhoneOffIcon/><span>挂断通话</span></button>
           </div>
         </div>
       )}
 
       <div className="tardis-main-frame relative z-20 w-full max-w-4xl h-full flex flex-col items-center justify-between py-12">
+        <div className="mobile-world-heading"><p className="mobile-world-kicker">PERSONAL COMMUNICATION TERMINAL</p><h1>{WORLD.title}</h1><p>{WORLD.subtitle}</p></div>
         <div className="desktop-title text-center space-y-2 mt-8">
            <h1 style={!IS_DOCTOR_WORLD?{color:'var(--world-accent)'}:undefined} className={`text-4xl md:text-6xl font-['Audiowide'] text-cyan-400 tracking-wider shadow-[0_0_15px_rgba(34,211,238,0.5)] ${isGlitching ? 'opacity-50 blur-sm' : ''}`}>{WORLD.title}</h1>
            <p className="text-sm font-['Share_Tech_Mono'] text-blue-200 uppercase tracking-[0.2em]">{WORLD.subtitle}</p>
@@ -1290,6 +1289,10 @@ const App: React.FC = () => {
           </div>
         )}
 
+        {appState===AppState.IDLE&&<div className="mobile-quick-actions">
+          <button onClick={openGiftPanel}>🎁 <span>Gift Locker · 礼物舱</span></button>
+          <button onClick={()=>setShowAvatarEditor(true)}>✦ <span>{userApiKey?'Identity Matrix':'Set Access · 配置口令'}</span></button>
+        </div>}
         <div className="mobile-tab-panel">
           {mobileTab === 'contacts' && (
             <div>
@@ -1332,6 +1335,7 @@ const App: React.FC = () => {
           {mobileTab === 'settings' && (
             <div>
               <h2>━━ Settings ━━</h2>
+              <label className="mobile-engine-label">VOICE ENGINE / 语音引擎<select aria-label="Mobile voice engine" value={voiceProvider} onChange={e=>changeVoiceProvider(e.target.value as VoiceProvider)}>{VOICE_PROVIDERS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
               <button className="mobile-settings-button" onClick={() => setShowAvatarEditor(true)}>{userApiKey ? 'Access set / Edit Identity' : 'Set personal access secret'}</button>
               <button className="mobile-settings-button" onClick={() => fileInputRef.current?.click()}>Send Image to a Contact</button>
               <button className="mobile-settings-button" onClick={openGiftPanel}>🎁 礼物与库存 / Gift Locker</button>
@@ -1340,6 +1344,7 @@ const App: React.FC = () => {
           )}
         </div>
 
+        <p className="mobile-fan-notice">{WORLD.notice}</p>
         <div className="mobile-scroll-spacer" aria-hidden="true" />
 
         <div className="desktop-panels w-full max-w-5xl px-4">
@@ -1519,8 +1524,9 @@ const App: React.FC = () => {
         </div>
       </div>
 
-      <nav className="mobile-bottom-dock">
+      <nav className="mobile-bottom-dock" aria-label="Mobile navigation">
         <button className={mobileTab === 'contacts' ? 'active' : ''} onClick={() => setMobileTab('contacts')}>📞<span>通讯录</span></button>
+        <button aria-label="Gift locker" onClick={openGiftPanel}>🎁<span>礼物</span></button>
         <button className={mobileTab === 'events' ? 'active' : ''} onClick={() => setMobileTab('events')}>🌌<span>事件</span></button>
         <button className={mobileTab === 'memory' ? 'active' : ''} onClick={() => setMobileTab('memory')}>🧠<span>记忆</span></button>
         <button className={mobileTab === 'settings' ? 'active' : ''} onClick={() => setMobileTab('settings')}>⚙<span>设置</span></button>

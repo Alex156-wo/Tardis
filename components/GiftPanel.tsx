@@ -12,9 +12,9 @@ export function GiftPanel({state,contacts,initialRecipient,lockedRecipient,feedb
   const total=GIFT_ITEMS.reduce((n,i)=>n+(state.inventory[i.id]||0),0);
   const items=GIFT_ITEMS.filter(i=>filter==='all'||(filter==='rare'?i.rare:i.category===filter));
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose();};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[onClose]);
-  return <div role="dialog" aria-modal="true" aria-label="礼物与库存" style={{position:'fixed',inset:0,zIndex:1000,background:'rgba(2,6,23,.94)',display:'flex',justifyContent:'center',alignItems:'center',padding:12}}>
-    <div className="w-full max-w-3xl bg-slate-950 border border-cyan-700 rounded-2xl shadow-2xl text-slate-100" style={{maxHeight:'92dvh',overflowY:'auto',overscrollBehavior:'contain'}}>
-      <header className="sticky top-0 z-10 bg-slate-950 border-b border-cyan-900 p-4 flex justify-between items-center">
+  return <div className="gift-modal-shell" role="dialog" aria-modal="true" aria-label="礼物与库存" style={{position:'fixed',inset:0,zIndex:1000,background:'rgba(2,6,23,.94)',display:'flex',justifyContent:'center',alignItems:'center',padding:12}}>
+    <div className="gift-modal-card w-full max-w-3xl bg-slate-950 border border-cyan-700 rounded-2xl shadow-2xl text-slate-100" style={{maxHeight:'92dvh',overflowY:'auto',overscrollBehavior:'contain'}}>
+      <header className="gift-modal-header sticky top-0 z-10 bg-slate-950 border-b border-cyan-900 p-4 flex justify-between items-center">
         <div><h2 className="font-bold text-lg text-cyan-200">🎁 时空礼物舱 / GIFT LOCKER</h2><p className="text-xs text-slate-400 mt-1">库存 {total} 件 · 本地存档 · 仅游戏虚拟物品</p></div>
         <button type="button" className="border border-slate-700 px-3 py-2 rounded-lg text-sm" onClick={onClose}>关闭</button>
       </header>
