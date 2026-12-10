@@ -5,6 +5,8 @@ import { GoogleGenAI, LiveServerMessage, Modality } from '@google/genai';
 import { requestLiveToken } from './services/liveAuth';
 import { VOICE_PROVIDERS, providerVoice, type VoiceProvider } from './services/voiceProviders';
 import { createRtcVoice } from './services/rtcVoice';
+import { createQwenWsVoice } from './services/qwenWsVoice';
+const qwenUsesRtc = new URLSearchParams(window.location.search).get('qwenTransport') === 'rtc';
 import { WORLD, worldStorage, storageKey } from './worlds/active-data.mjs';
 import { IS_DOCTOR_WORLD } from './worlds/active-story';
 import { pickWorldCaller } from './engine/world.mjs';
@@ -814,7 +816,7 @@ const App: React.FC = () => {
       analyserRef.current = analyser;
       const outputAnalyser=outputCtx.createAnalyser();outputAnalyser.fftSize=256;outputAnalyserRef.current=outputAnalyser;
       const micSilent=inputCtx.createGain();micSilent.gain.value=0;analyser.connect(micSilent);micSilent.connect(inputCtx.destination);
-      if(voiceProvider==='gemini'){outputAnalyser.connect(outputCtx.destination);}else{const silent=outputCtx.createGain();silent.gain.value=0;outputAnalyser.connect(silent);silent.connect(outputCtx.destination);}
+      if(voiceProvider==='gemini'||(voiceProvider==='qwen'&&!qwenUsesRtc)){outputAnalyser.connect(outputCtx.destination);}else{const silent=outputCtx.createGain();silent.gain.value=0;outputAnalyser.connect(silent);silent.connect(outputCtx.destination);}
 
       const source = inputCtx.createMediaStreamSource(stream);
       sourceRef.current = source;
@@ -826,6 +828,13 @@ const App: React.FC = () => {
       const userName = avatarConfig.name || "Traveler";
       const systemInstructionText = getSystemInstruction(activeCaller, memory, score, userName, isGameMode) + giftContext(giftStateRef.current,activeCaller.id);
 
+      if (voiceProvider === 'qwen' && !qwenUsesRtc) {
+        const ws = createQwenWsVoice({secret:accessSecret,stream,instructions:systemInstructionText,voice:providerVoice('qwen',activeCaller.voiceName),inputCtx,outputCtx,source,outputAnalyser,muted:()=>mutedRef.current,
+          onReady:()=>{if(epoch!==callEpochRef.current)return;setAppState(AppState.CONNECTED);if(isGameMode)setIsGameActive(true);callTimeoutRef.current=window.setTimeout(()=>{if(epoch===callEpochRef.current)handleEndCall();},240000);},
+          onTranscript:(role,text)=>{if(epoch!==callEpochRef.current||!text.trim())return;const item={role,text};currentHistoryRef.current.push(item);setLiveTranscript(prev=>[...prev.slice(-8),item]);},
+          onError:message=>{if(epoch!==callEpochRef.current)return;setConnectionError(message);handleEndCall();}
+        });sessionRef.current=ws;await ws.start();return;
+      }
       if (voiceProvider !== 'gemini') {
         const rtc = createRtcVoice({
           provider: voiceProvider, secret: accessSecret, stream,
@@ -1136,7 +1145,7 @@ const App: React.FC = () => {
       {IS_DOCTOR_WORLD && <GhostTardis mobileVisible={appState===AppState.IDLE&&!giftPanelOpen&&!showAvatarEditor&&!editingContactId&&!showGameSelector&&!showRecipientModal&&!receivedPhotoData&&!permissionError&&!apiKeyError&&!connectionError} />}
       {appState === AppState.IDLE && <div className="desktop-engine-control" style={{position:'relative',zIndex:40,flexShrink:0,padding:'4px 8px',background:'#101827',color:'#a5f3fc',fontSize:'12px'}}>
         <label>VOICE ENGINE / 语音引擎 <select aria-label="Voice engine" value={voiceProvider} onChange={e => changeVoiceProvider(e.target.value as VoiceProvider)} style={{background:'#172554',color:'#fff',border:'1px solid #155e75',padding:'5px',borderRadius:'5px'}}>
-          {VOICE_PROVIDERS.map(p => <option value={p.id} key={p.id}>{p.label}</option>)}
+          {VOICE_PROVIDERS.map(p => <option value={p.id} key={p.id}>{p.label}{p.id==='qwen'?(qwenUsesRtc?' · WebRTC':' · WebSocket'):''}</option>)}
         </select></label>
         {voiceProvider !== 'gemini' && <span style={{marginLeft:'8px'}}>Voice preview · 图片暂不支持</span>}
       </div>}
@@ -1364,7 +1373,7 @@ const App: React.FC = () => {
           {mobileTab === 'settings' && (
             <div>
               <h2>━━ Settings ━━</h2>
-              <label className="mobile-engine-label">VOICE ENGINE / 语音引擎<select aria-label="Mobile voice engine" value={voiceProvider} onChange={e=>changeVoiceProvider(e.target.value as VoiceProvider)}>{VOICE_PROVIDERS.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+              <label className="mobile-engine-label">VOICE ENGINE / 语音引擎<select aria-label="Mobile voice engine" value={voiceProvider} onChange={e=>changeVoiceProvider(e.target.value as VoiceProvider)}>{VOICE_PROVIDERS.map(p=><option key={p.id} value={p.id}>{p.label}{p.id==='qwen'?(qwenUsesRtc?' · WebRTC':' · WebSocket'):''}</option>)}</select></label>
               <button className="mobile-settings-button" onClick={() => setShowAvatarEditor(true)}>{userApiKey ? 'Access set / Edit Identity' : 'Set personal access secret'}</button>
               <button className="mobile-settings-button" onClick={() => fileInputRef.current?.click()}>Send Image to a Contact</button>
               <button className="mobile-settings-button" onClick={openGiftPanel}>🎁 礼物与库存 / Gift Locker</button>
