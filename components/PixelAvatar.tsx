@@ -1,5 +1,6 @@
 
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { SPRITE_PALETTE, SPRITE_ROWS, SPRITE_ALPHABET } from './travelerSprite';
 
 export interface AvatarConfig {
@@ -122,6 +123,17 @@ interface AvatarEditorProps {
 
 export const AvatarEditor: React.FC<AvatarEditorProps> = ({ config, onChange, onClose, apiKey, onApiKeyChange }) => {
     
+    const closeRef=useRef(onClose);
+    closeRef.current=onClose;
+    useEffect(()=>{
+      const oldBody=document.body.style.overflow;
+      const oldRoot=document.documentElement.style.overflow;
+      document.body.style.overflow='hidden';
+      document.documentElement.style.overflow='hidden';
+      const key=(e:KeyboardEvent)=>{if(e.key==='Escape')closeRef.current();};
+      window.addEventListener('keydown',key);
+      return()=>{document.body.style.overflow=oldBody;document.documentElement.style.overflow=oldRoot;window.removeEventListener('keydown',key);};
+    },[]);
     const update = (key: keyof AvatarConfig, value: any) => {
         onChange({ ...config, [key]: value });
     };
@@ -130,15 +142,19 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ config, onChange, on
     const hairColors = ['#5a3030', '#27222b', '#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#8e44ad', '#2c3e50', '#ecf0f1', '#e67e22'];
     const clothesColors = ['#3e3f5b', '#4d3032', '#e74c3c', '#3498db', '#f1c40f', '#2ecc71', '#9b59b6', '#34495e', '#ffffff', '#000000'];
 
-    return (
-        <div className="absolute inset-0 z-50 bg-black/90 flex flex-col items-center justify-center animate-fade-in p-4">
-            <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto bg-gray-900 border-2 border-cyan-500 rounded-xl p-6 shadow-[0_0_30px_rgba(34,211,238,0.3)]">
-                <h2 className="text-2xl font-['Audiowide'] text-cyan-400 mb-6 text-center tracking-widest">IDENTITY MATRIX</h2>
+    return createPortal(
+        <div className="identity-modal-shell" role="dialog" aria-modal="true" aria-labelledby="identity-heading">
+            <div className="identity-modal-card relative w-full max-w-md bg-gray-900 border-2 border-cyan-500 rounded-xl shadow-[0_0_30px_rgba(34,211,238,0.3)]">
+                <header className="identity-modal-header">
+                  <h2 id="identity-heading" className="font-['Audiowide'] text-cyan-400 text-center tracking-widest">IDENTITY MATRIX</h2>
+                  <button type="button" aria-label="Close identity editor" onClick={onClose}>×</button>
+                </header>
+                <div className="identity-modal-body">
                 
                 <div className="flex flex-col md:flex-row gap-8 items-center justify-center mb-6">
                     <div className="flex flex-col items-center gap-4 w-full md:w-1/2">
                         <div className="p-4 bg-cyan-900/30 rounded-lg border border-cyan-700">
-                            <PixelAvatar config={config} scale={8} animate={true} />
+                            <PixelAvatar config={config} scale={5} animate={true} />
                         </div>
                         
                         {/* NAME INPUT */}
@@ -195,11 +211,12 @@ export const AvatarEditor: React.FC<AvatarEditorProps> = ({ config, onChange, on
                     </div>
                 </div>
 
-                <button onClick={onClose} className="w-full py-3 bg-cyan-700 hover:bg-cyan-600 text-white font-['Audiowide'] rounded border border-cyan-400 tracking-widest shadow-[0_0_15px_rgba(34,211,238,0.5)]">
+                </div>
+                <footer className="identity-modal-footer"><button onClick={onClose} className="w-full py-3 bg-cyan-700 hover:bg-cyan-600 text-white font-['Audiowide'] rounded border border-cyan-400 tracking-widest shadow-[0_0_15px_rgba(34,211,238,0.5)]">
                     CONFIRM IDENTITY
-                </button>
+                </button></footer>
             </div>
-        </div>
+        </div>, document.body
     );
 };
 

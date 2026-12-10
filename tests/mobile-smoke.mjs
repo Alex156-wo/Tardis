@@ -8,7 +8,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
  const browser=await engine.launch({headless:true});
  try{
   for(const width of [320,375,390,430]){
-   const context=await browser.newContext({viewport:{width,height:width===320?568:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+   const context=await browser.newContext({viewport:{width,height:width===320?568:844},hasTouch:true,isMobile:true,reducedMotion:'no-preference'});
    const page=await context.newPage();
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
    await page.goto(base,{waitUntil:'domcontentloaded'});
@@ -18,7 +18,30 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    const buttons=dock.locator('button');assert.equal(await buttons.count(),5);
    const bb=await dock.boundingBox();assert.ok(bb&&bb.x>=-1&&bb.x+bb.width<=width+1,'dock overflow');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'page overflow');
+   const rotor=page.locator('.tardis-rotor');
+   const pilot=rotor.locator('.pilot-hologram');
+   const sprite=pilot.locator('canvas.pixel-art');
+   const particles=rotor.locator('canvas.particle-canvas');
+   const rb=await rotor.boundingBox(),pb=await pilot.boundingBox(),sb=await sprite.boundingBox(),cb=await particles.boundingBox();
+   assert.ok(rb&&pb&&sb&&cb,'missing canvas bounds');
+   assert.ok(Math.abs((pb.x+pb.width/2)-(rb.x+rb.width/2))<3&&Math.abs((pb.y+pb.height/2)-(rb.y+rb.height/2))<3,'pilot not centered');
+   assert.ok(sb.width>=50&&sb.width<=100&&sb.x>=rb.x&&sb.x+sb.width<=rb.x+rb.width,'pixel sprite oversized or outside rotor');
+   assert.ok(Math.abs((cb.x+cb.width/2)-(rb.x+rb.width/2))<3&&Math.abs((cb.y+cb.height/2)-(rb.y+rb.height/2))<3,'particle canvas not centered');
+   const snapshot=()=>particles.evaluate(c=>c.toDataURL());
+   const first=await snapshot();await page.waitForTimeout(450);assert.notEqual(await snapshot(),first,'particle canvas not animating');
    await page.screenshot({path:'test-results/mobile/'+name+'-'+width+'-home.png'});
+   // Open the identity dialog after scrolling down, not just at the top of the page.
+   await dock.getByRole('button',{name:'设置'}).click();
+   await page.getByRole('button',{name:'Set personal access secret',exact:true}).scrollIntoViewIfNeeded();
+   await page.getByRole('button',{name:'Set personal access secret',exact:true}).click();
+   const identity=page.getByRole('dialog',{name:'IDENTITY MATRIX'});
+   await identity.waitFor({state:'visible'});
+   const ib=await identity.locator('.identity-modal-card').boundingBox();
+   assert.ok(ib&&ib.y>=-1&&ib.y+ib.height<= (await page.evaluate(()=>window.innerHeight))+1,'identity editor outside viewport');
+   assert.ok(Math.abs(ib.y+ib.height/2-(await page.evaluate(()=>window.innerHeight))/2)<12,'identity editor not viewport centered');
+   await identity.getByRole('button',{name:'CONFIRM IDENTITY'}).waitFor({state:'visible'});
+   await page.screenshot({path:'test-results/mobile/'+name+'-'+width+'-identity.png'});
+   await identity.getByRole('button',{name:'Close identity editor'}).click();
    await dock.getByRole('button',{name:'Gift locker'}).click();
    const dialog=page.getByRole('dialog',{name:'礼物与库存'});
    await dialog.waitFor({state:'visible'});

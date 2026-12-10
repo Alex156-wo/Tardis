@@ -674,7 +674,7 @@ const App: React.FC = () => {
   }, [customContacts, hydrateCallerForConversation]);
 
   useEffect(() => {
-    if (appState === AppState.IDLE && !giftPanelOpen) {
+    if (appState === AppState.IDLE && !giftPanelOpen && !showAvatarEditor && !editingContactId && !showGameSelector && !showRecipientModal) {
       const randomTime = Math.random() * 60000 + 30000; 
       const timeout = setTimeout(() => {
         prepareRandomCaller();
@@ -682,7 +682,7 @@ const App: React.FC = () => {
       }, randomTime);
       return () => clearTimeout(timeout);
     }
-  }, [appState, prepareRandomCaller, giftPanelOpen]);
+  }, [appState, prepareRandomCaller, giftPanelOpen, showAvatarEditor, editingContactId, showGameSelector, showRecipientModal]);
 
   const toggleMute=()=>{const next=!mutedRef.current;mutedRef.current=next;streamRef.current?.getAudioTracks().forEach(t=>{t.enabled=!next;});setMuted(next);};
   const stopAudio = useCallback(() => {
@@ -1240,7 +1240,7 @@ const App: React.FC = () => {
            <ParticleVisualizer analyser={analyserRef.current} isActive={appState === AppState.CONNECTED} isGlitching={isGlitching} />
            
            {appState === AppState.IDLE && (
-               <div className="absolute z-15 flex flex-col items-center animate-pulse cursor-pointer transition-transform hover:scale-110" onClick={() => setShowAvatarEditor(true)} title="Edit Hologram Identity">
+               <div className="pilot-hologram absolute z-15 flex flex-col items-center animate-pulse cursor-pointer transition-transform hover:scale-110" onClick={() => setShowAvatarEditor(true)} title="Edit Hologram Identity">
                    <div className="relative flex flex-col items-center">
                        <PixelAvatar config={avatarConfig} scale={3} animate={true} />
                        <span className="text-[8px] text-cyan-600 mt-2 tracking-widest bg-black/50 px-1 rounded border border-cyan-900">PILOT ID</span>
@@ -1257,7 +1257,7 @@ const App: React.FC = () => {
            )}
 
            <div className="absolute z-20 text-center pointer-events-none">
-              {appState === AppState.IDLE && ( <span className="text-blue-500/50 text-xs animate-pulse mt-28 block">Awaiting Input...</span> )}
+              {appState === AppState.IDLE && ( <span className="rotor-idle-status text-blue-500/50 text-xs animate-pulse mt-28 block">Awaiting Input...</span> )}
               {appState === AppState.CONNECTING && ( <span className="text-orange-400 text-lg animate-pulse font-bold">MATERIALIZING...</span> )}
               {appState === AppState.INCOMING_CALL && (
                  <div className="flex flex-col items-center gap-2">

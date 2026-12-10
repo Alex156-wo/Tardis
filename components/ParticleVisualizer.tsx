@@ -67,6 +67,9 @@ const ParticleVisualizer: React.FC<ParticleVisualizerProps> = ({ analyser, isAct
       const centerY = height / 2;
       
       const margin = 20;
+      const mobile = window.innerWidth < 768;
+      const time = performance.now() * 0.001;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
       // Clear canvas
       ctx.clearRect(0, 0, width, height);
@@ -162,16 +165,27 @@ const ParticleVisualizer: React.FC<ParticleVisualizerProps> = ({ analyser, isAct
 
         // Draw Petal Shape
         ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rotation);
+        // Keep the original audio-reactive physics, but make idle mobile particles
+        // visibly orbit and drift instead of being almost stationary at small scale.
+        const gold = p.color === PARTICLE_GOLD;
+        let drawX=p.x,drawY=p.y;
+        if(mobile&&!isActive&&!reduced){
+          const phase=time*(gold ? .18 : .105);
+          const bx=p.x-centerX,by=p.y-centerY;
+          drawX=centerX+bx*Math.cos(phase)-by*Math.sin(phase)+Math.sin(time*1.3+p.baseY*.04)*7;
+          drawY=centerY+bx*Math.sin(phase)+by*Math.cos(phase)+Math.cos(time*1.1+p.baseX*.04)*7;
+        }
+        ctx.translate(drawX, drawY);
+        ctx.rotate(p.rotation+(mobile&&!reduced?time*.16:0));
         ctx.beginPath();
         // Ellipse arguments: x, y, radiusX, radiusY, rotation, startAngle, endAngle
-        ctx.ellipse(0, 0, p.size * 3, p.size, 0, 0, Math.PI * 2);
+        const size = p.size * (mobile ? (gold ? 1.65 : 1.15) : 1);
+        ctx.ellipse(0, 0, size * 3, size, 0, 0, Math.PI * 2);
         ctx.fillStyle = p.color;
         
         // Dynamic Opacity
         const speed = Math.sqrt(p.vx*p.vx + p.vy*p.vy);
-        const alpha = Math.min(0.9, 0.2 + speed * 0.15 + audioValue/500);
+        const alpha = Math.min(0.95, (mobile ? (gold ? .68 : .36) : .2) + speed * .15 + audioValue/500);
         
         ctx.globalAlpha = isGlitching ? Math.random() * alpha : alpha;
         ctx.fill();
@@ -216,7 +230,7 @@ const ParticleVisualizer: React.FC<ParticleVisualizerProps> = ({ analyser, isAct
       ref={canvasRef} 
       width={1000} 
       height={800} 
-      className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none z-10 scale-100 md:scale-110"
+      className="particle-canvas absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none z-10 scale-100 md:scale-110"
     />
   );
 };
