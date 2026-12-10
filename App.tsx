@@ -1248,6 +1248,7 @@ const App: React.FC = () => {
             <strong>{currentCrisis}</strong>
             <small>{IS_DOCTOR_WORLD?'English voice link':(WORLD.language||'English')+' voice link'}</small>
           </div>
+          {appState===AppState.CONNECTED&&voiceProvider==='qwen'&&!qwenUsesRtc&&liveTranscript.length===0&&<p role="status" style={{color:'#a5f3fc',fontSize:13,textAlign:'center'}}>Connected · Say “Hello” to begin / 已接通，请先说一句话</p>}
           <div className="mobile-caption-toolbar">
             <button aria-pressed={captionsVisible} onClick={()=>setCaptionsVisible(v=>!v)} className={captionsVisible?'active':''}>{captionsVisible?'字幕开启 · Captions':'字幕关闭 · Captions'}</button>
           </div>
@@ -1492,7 +1493,7 @@ const App: React.FC = () => {
                 <div className="rounded-2xl border border-cyan-500/60 bg-cyan-950/20 p-5 text-center">
                   <p className="text-[10px] uppercase tracking-[0.3em] text-cyan-500">Active Link</p>
                   <p className="text-xl text-cyan-100 mt-1">{caller.name}</p>
-                  <p className="text-[10px] text-cyan-600 mt-1">{appState === AppState.CONNECTING ? 'Materializing audio channel...' : 'Signal locked. Speak naturally.'}</p>
+                  <p className="text-[10px] text-cyan-600 mt-1">{appState === AppState.CONNECTING ? 'Materializing audio channel...' : (voiceProvider==='qwen'&&!qwenUsesRtc?'Signal locked. Say hello to begin. / 已接通，请先说话。':'Signal locked. Speak naturally.')}</p>
                   <div className="flex justify-center gap-4 mt-5">
                     <button onClick={handleEndCall} className="px-6 py-3 rounded-xl bg-red-900/80 border border-red-400 text-red-100 hover:bg-red-800 font-['Audiowide'] tracking-widest">SEVER LINK</button>
                     <button onClick={() => fileInputRef.current?.click()} className="px-4 py-3 rounded-xl border border-cyan-400/60 text-cyan-100 hover:bg-cyan-900/40 font-['Audiowide'] tracking-widest text-xs">SEND IMAGE</button>
