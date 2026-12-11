@@ -9,7 +9,8 @@
       "framework-kit": false,
       "feature/mobile-glass": false,
       "feature/qwen-connection-diagnostics": false,
-      "feature/qwen-websocket": false
+      "feature/qwen-websocket": false,
+      "feature/qwen-games": false
     }
   },
   "functions": {
