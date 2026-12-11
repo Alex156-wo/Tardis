@@ -2,7 +2,7 @@ name: Build check
 
 on:
   push:
-    branches: [main, self-hosted-live, 'feature/gift-inventory', framework-kit, 'feature/mobile-glass', 'feature/qwen-websocket']
+    branches: [main, self-hosted-live, 'feature/gift-inventory', framework-kit, 'feature/mobile-glass', 'feature/qwen-websocket', 'feature/qwen-games']
   pull_request:
     branches: [main]
   workflow_dispatch:
